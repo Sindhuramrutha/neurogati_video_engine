@@ -1,0 +1,41 @@
+# The app installed from a fresh clone, opened and proved, on every system the team uses. Run by hand (Actions > Install check >
+# Run workflow) after a change to the install, the voice or the renderer.
+name: Install check
+on:
+  workflow_dispatch:
+concurrency: { group: install-check, cancel-in-progress: true }
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: bash next/install.sh
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\next\install.ps1 -NoShortcut
+      - name: The app's tests
+        shell: bash
+        run: if [ "$RUNNER_OS" = Windows ]; then .rt/bun/bun.exe test ./next/test/app.test.ts --timeout 30000; else .rt/bun/bun test ./next/test/app.test.ts --timeout 30000; fi
+      - name: Open it and prove it (Linux)
+        if: runner.os == 'Linux'
+        env: { EXPLAINER_ELECTRON_FLAGS: --no-sandbox }
+        run: sudo apt-get update -q && sudo apt-get install -yq xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 && xvfb-run -a bash -c 'bash next/start.sh && .rt/node/bin/node next/tools/check-app.mjs'
+      - name: Open it and prove it (macOS)
+        if: runner.os == 'macOS'
+        run: bash next/start.sh && .rt/node/bin/node next/tools/check-app.mjs
+      - name: Open it and prove it (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\next\start.ps1; .\.rt\node\node.exe next\tools\check-app.mjs; exit $LASTEXITCODE
+      - name: Logs
+        if: failure()
+        shell: bash
+        run: tail -n 60 .rt/logs/*.log || true

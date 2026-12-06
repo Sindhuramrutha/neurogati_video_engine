@@ -1,0 +1,6 @@
+{
+  "$comment": "The local voice that speaks every script (next/engine/src/voice.ts, through the old app's voice code). kokoro: fast, measures its own word timings; voices af_heart, af_bella, bf_emma, am_michael, am_fenrir, bm_george. chatterbox: richer, but on this laptop about 3 minutes a paragraph, and its word aligner hung on long scripts (19 Nov). The voice runs on the Intel graphics (next/tools/speak.cjs, 23 Nov), about 1.4 times its length, one scene at a time (parallel 1): the NVIDIA driver kept crashing the laptop. parallel: scenes spoken at once -- a number, or auto: sized from free RAM (about 2 GB a voice) and free graphics memory (about 1.5 GB a voice: at 1 GB, three on the 4 GB RTX 2050 lost the device, 20 Nov) at the start of a run. A scene that fails is spoken again on its own at the end.",
+  "provider": "kokoro",
+  "voice": "af_heart",
+  "parallel": 1
+}

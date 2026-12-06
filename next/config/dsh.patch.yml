@@ -1,0 +1,37 @@
+# DeepSeek Harness's settings as a chapter's Director (next/tools/dsh-chat.mjs passes this with --patch).
+#
+# Off, because the Director waits for the owner and does all the thinking itself (23 Nov, chapter 3: it set itself a
+# goal, went on round after round instead of waiting for the owner's answers, then called wait_agent for an hour, and
+# the owner's answers could not get in):
+- id: goal-round-driver
+  disabled: true
+- id: command-goal
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: tool-agent-team
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-workflow
+  disabled: true
+# the owner's own skills for other work (the chapter's skills are files the brief names)
+- id: skill-filesystem
+  disabled: true
+
+# The app's tools for the chapter. Here and not in the session's own list, because there every call is cut at 60
+# seconds: looking at a scene, searching archives or waiting a turn for the renderer takes longer.
+- insert:
+    - id: mcp-explainer
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: explainer
+        transport: stdio
+        command: !!js process.env.EXPLAINER_TOOLS_COMMAND
+        args: !!js JSON.parse(process.env.EXPLAINER_TOOLS_ARGS)
+        toolCallTimeoutMs: 3600000
+        failOnStartupError: true

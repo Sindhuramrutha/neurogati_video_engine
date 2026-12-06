@@ -1,0 +1,208 @@
+{
+  "$comment": "The media services the app's tools use (plan item 27), with the model each one calls and its price per image in US dollars (for the Director's estimates; check the provider's page, prices change). Keys are never here: the owner enters them on the app's Keys page (stored in runtime-data/app/keys.json, outside the repo). Free ones first in each list.",
+  "generators": [
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare Workers AI",
+      "model": "@cf/black-forest-labs/flux-2-klein-4b",
+      "price": 0,
+      "free": true,
+      "key": true,
+      "about": "The best free one: about 60 to 90 pictures a day. Needs your free account: the key is your account id and an API token with Workers AI, written id:token."
+    },
+    {
+      "id": "pollinations",
+      "name": "Pollinations",
+      "model": "flux",
+      "price": 0,
+      "free": true,
+      "key": false,
+      "about": "Free with a small allowance; better with your own free key from enter.pollinations.ai. Without one it is often at its limit."
+    },
+    {
+      "id": "gemini",
+      "name": "Google Gemini",
+      "model": "gemini-2.5-flash-image",
+      "price": 0.039,
+      "free": true,
+      "key": true,
+      "about": "Follows a description closely; a free tier on an AI Studio key, billed beyond it."
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "model": "gpt-image-2",
+      "quality": "medium",
+      "price": 0.06,
+      "free": false,
+      "key": true,
+      "about": "Very good at diagrams with words; medium quality. Uses API credits."
+    },
+    {
+      "id": "replicate",
+      "name": "Replicate",
+      "model": "black-forest-labs/flux-1.1-pro",
+      "price": 0.04,
+      "free": false,
+      "key": true,
+      "about": "Pay per image; many models (FLUX, Ideogram, Recraft). Set the model here."
+    },
+    {
+      "id": "fal",
+      "name": "fal.ai",
+      "model": "fal-ai/flux-pro/v1.1",
+      "price": 0.04,
+      "free": false,
+      "key": true,
+      "about": "Pay per image; FLUX and others. Set the model here."
+    },
+    {
+      "id": "stability",
+      "name": "Stability AI",
+      "model": "core",
+      "price": 0.03,
+      "free": false,
+      "key": true,
+      "about": "Stable Image Core (core), Ultra (ultra) or SD3 (sd3)."
+    }
+  ],
+  "pictures": [
+    {
+      "id": "openverse",
+      "name": "Openverse",
+      "key": false,
+      "about": "Hundreds of millions of free-licence pictures (Flickr, museums, Wikimedia)."
+    },
+    {
+      "id": "wikimedia",
+      "name": "Wikimedia Commons",
+      "key": false,
+      "about": "Searched under a generic name (no contact sent): it may answer slowly."
+    },
+    {
+      "id": "wellcome",
+      "name": "Wellcome Collection",
+      "key": false,
+      "about": "Medicine and the body through history: engravings, plates, photographs."
+    },
+    {
+      "id": "servier",
+      "name": "Servier Medical Art",
+      "key": false,
+      "about": "About 3,000 professional medical drawings, all CC BY 4.0."
+    },
+    {
+      "id": "nasa",
+      "name": "NASA Image Library",
+      "key": false,
+      "about": "Space, Earth and science pictures; mostly public domain."
+    },
+    {
+      "id": "met",
+      "name": "The Met",
+      "key": false,
+      "about": "The Metropolitan Museum's open-access works (public domain)."
+    },
+    {
+      "id": "aic",
+      "name": "Art Institute of Chicago",
+      "key": false,
+      "about": "Paintings, prints, drawings and photographs in the public domain (CC0)."
+    },
+    {
+      "id": "cleveland",
+      "name": "Cleveland Museum of Art",
+      "key": false,
+      "about": "Open-access art from every period and place (CC0)."
+    },
+    {
+      "id": "smithsonian",
+      "name": "Smithsonian Open Access",
+      "key": true,
+      "about": "Needs a free api.data.gov key."
+    },
+    {
+      "id": "europeana",
+      "name": "Europeana",
+      "key": true,
+      "about": "Europe's museums, libraries and archives: 50 million items, open licences only. Free key from pro.europeana.eu."
+    },
+    {
+      "id": "pexels",
+      "name": "Pexels",
+      "key": true,
+      "about": "Modern photographs, free to use (Pexels License): good for backgrounds. Free key from pexels.com/api."
+    },
+    {
+      "id": "pixabay",
+      "name": "Pixabay",
+      "key": true,
+      "about": "Photographs and illustrations, free to use (Pixabay Content License). Free key from pixabay.com/api/docs."
+    },
+    {
+      "id": "bioicons",
+      "name": "Bioicons",
+      "key": false,
+      "about": "2,829 science drawings in vector: cells, organs, receptors, lab (each marked CC0, CC BY or MIT)."
+    },
+    {
+      "id": "wikimedia-vector",
+      "name": "Wikimedia Commons, vector",
+      "key": false,
+      "about": "Labelled lobes, synapses, circuits and maps as vector drawings."
+    },
+    {
+      "id": "iconify",
+      "name": "Iconify",
+      "key": false,
+      "about": "Over 200,000 small marks and symbols in about 200 drawing styles."
+    },
+    {
+      "id": "phylopic",
+      "name": "PhyloPic",
+      "key": false,
+      "about": "Silhouettes of living things, for evolution and animals."
+    },
+    {
+      "id": "inaturalist",
+      "name": "iNaturalist",
+      "key": false,
+      "about": "Photographs of living things, only CC0 and CC BY."
+    },
+    {
+      "id": "smk",
+      "name": "SMK, Denmark",
+      "key": false,
+      "about": "Old prints, portraits and anatomy lessons (public domain)."
+    }
+  ],
+  "music": {
+    "id": "openverse-audio",
+    "about": "Free-licence music through Openverse (Jamendo, Freesound, ccMixter), credited; or the owner's own files."
+  },
+  "voices": [
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "key": true,
+      "about": "Natural voices you can tell how to speak. Uses your API credits."
+    },
+    {
+      "id": "elevenlabs",
+      "name": "ElevenLabs",
+      "key": true,
+      "about": "Very natural voices and a large library. Paid, with a small free monthly allowance."
+    },
+    {
+      "id": "gemini",
+      "name": "Google Gemini",
+      "key": true,
+      "about": "About 30 voices you can tell how to speak; a free tier on an AI Studio key."
+    }
+  ],
+  "voiceModels": {
+    "openai": "gpt-4o-mini-tts",
+    "elevenlabs": "eleven_multilingual_v2",
+    "gemini": "gemini-2.5-flash-preview-tts"
+  }
+}

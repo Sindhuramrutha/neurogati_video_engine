@@ -1,0 +1,6 @@
+# Text is stored and checked out with LF line endings on every machine, so no commit
+# warns about converting them and no diff is a whole file of changed line ends.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf

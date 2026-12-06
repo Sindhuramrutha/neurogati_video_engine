@@ -1,0 +1,29 @@
+{
+  "$comment": "The sample course, shipped with the app (next/engine/src/demo.ts): one chapter per kind of input, the same small lesson in each. The app makes every chapter listed here when it starts; delete the ones you do not want. pictures: files a Markdown chapter shows.",
+  "course": "sample-course",
+  "title": "Sample course",
+  "chapters": [
+    {
+      "name": "sky-powerpoint",
+      "title": "Why the sky is blue (PowerPoint)",
+      "files": [
+        "why-the-sky-is-blue.pptx"
+      ]
+    },
+    {
+      "name": "sky-word",
+      "title": "Why the sky is blue (Word)",
+      "files": [
+        "why-the-sky-is-blue.docx"
+      ]
+    },
+    {
+      "name": "sky-markdown",
+      "title": "Why the sky is blue (Markdown)",
+      "files": [
+        "why-the-sky-is-blue.md",
+        "sky.png"
+      ]
+    }
+  ]
+}

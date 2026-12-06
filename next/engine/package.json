@@ -1,0 +1,6 @@
+{
+  "name": "engine",
+  "description": "The explainer app's engine: reads a chapter's source, speaks its scripts, and renders with HyperFrames",
+  "private": true,
+  "type": "module"
+}

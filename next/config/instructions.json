@@ -1,0 +1,65 @@
+{
+  "$comment": "The lines the Course > Instructions tab offers to paste (the owner, 25 Nov); the owner edits them there.",
+  "lines": [
+    {
+      "name": "Professor",
+      "text": "Teach like a college professor: calm, plain and confident, who knows the subject well beyond the page. An everyday picture first, then the mechanism, then what it means."
+    },
+    {
+      "name": "About 2 hours a chapter",
+      "text": "Each chapter is around 2 hours, more or less. Good explanation, yet never stretching it: make every minute valuable."
+    },
+    {
+      "name": "As long as it needs",
+      "text": "Choose each chapter's length yourself: as long as its ideas need, no longer."
+    },
+    {
+      "name": "Source's order",
+      "text": "Follow the source's order. Open as the source opens, end as it ends."
+    },
+    {
+      "name": "Correct, never cut",
+      "text": "Where the source is doubtful, correct it; do not cut it or go out of direction."
+    },
+    {
+      "name": "Worked in full",
+      "text": "Mechanisms and mathematics in full depth, worked step by step: real numbers, run on the screen."
+    },
+    {
+      "name": "Not in a hurry",
+      "text": "We are not in a hurry: things stay long enough to be understood, arrive gently, and the viewer can absorb them."
+    },
+    {
+      "name": "Many colours",
+      "text": "Rich, varied colours; elegant, made with care. Not stuck in a dark theme, a cream page or one kind of background."
+    },
+    {
+      "name": "Real pictures",
+      "text": "Use every kind of picture freely: the source's own, real archive pictures, photographs, drawings, 3D, computed. Real people only as their real pictures."
+    },
+    {
+      "name": "My pictures shown",
+      "text": "The source's pictures are seen in the film."
+    },
+    {
+      "name": "Calls back",
+      "text": "The viewer has seen the earlier chapters: call back briefly, never retell."
+    },
+    {
+      "name": "Soft sound",
+      "text": "A few soft sounds only where they add weight."
+    },
+    {
+      "name": "Never the same",
+      "text": "Never the same thing over and over (style, boxes, movements), yet all of it comes together as one film."
+    },
+    {
+      "name": "Whole chapter in one go",
+      "text": "Make the whole chapter in one go: ask each section's stop and carry straight on; I review them as they come."
+    },
+    {
+      "name": "Section by section",
+      "text": "Make one section, ask its stop, and wait for me before the next."
+    }
+  ]
+}
