@@ -1,8 +1,3 @@
-// The bridge between a coding agent and the Explainer app (plan item 27). Agents start MCP servers as programs that
-// talk JSON-RPC on stdin/stdout, one message a line; the app's tools live in the running app
-// (http://127.0.0.1:20130/mcp). This passes each message to the app for one chapter and writes back its answer. The
-// app is the prime of everything: when it is not open, every call says so.
-//   node next/tools/mcp-bridge.mjs --chapter <id>       (written into each chapter's agent settings by the app)
 import http from "node:http"
 import readline from "node:readline"
 
@@ -13,8 +8,6 @@ const route = `/mcp?chapter=${encodeURIComponent(chapter ?? "")}`
 
 const out = (message) => process.stdout.write(JSON.stringify(message) + "\n")
 
-/** One message to the app and its answer. No time limit: a tool may work for many minutes (watching a scene renders
- *  a draft first); Node's fetch gave up after five (21 Nov), and the agent was told the app was not open. */
 const post = (body) =>
   new Promise((resolve, reject) => {
     const req = http.request({ host: "127.0.0.1", port, path: route, method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) } }, (res) => {
@@ -38,11 +31,10 @@ async function pass(line) {
   }
   try {
     const reply = await post(line)
-    if (reply.status === 202) return // a notification: nothing comes back
+    if (reply.status === 202) return
     if (reply.text.trim()) process.stdout.write(reply.text.trim() + "\n")
   } catch (error) {
     if (message.id === undefined || message.id === null) return
-    // the app not running is one thing; anything else is said as it is
     const closed = error?.code === "ECONNREFUSED"
     out({
       jsonrpc: "2.0",
@@ -52,8 +44,7 @@ async function pass(line) {
   }
 }
 
-// side by side: answers carry their request's id, so a slow tool (looking at a scene) never holds up the others
 readline.createInterface({ input: process.stdin }).on("line", (raw) => {
-  const line = raw.replace(/^﻿/, "") // a byte-order mark some shells put before the first line
+  const line = raw.replace(/^﻿/, "")
   if (line.trim()) void pass(line)
 })

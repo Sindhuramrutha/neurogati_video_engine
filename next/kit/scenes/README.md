@@ -1,7 +1,6 @@
 # The scene-maker
 
-The app's own way of building a scene, so no chapter has to invent one. It was carried over on 1 Dec from the way
-Chapter 2 of Demystifying-the-Brain was made (its `plan/gen/gen.py`). A scene is written as a **spec**: the pictures it
+The app's own way of building a scene, so no chapter has to invent one. A scene is written as a **spec**: the pictures it
 shows, and **beats** keyed to the words the voice says. The `make_scenes` tool turns a section's specs into each scene's
 `scene.html` and `sounds.json`.
 

@@ -1,4 +1,3 @@
-// Watch live (25 Nov): what the pages need to play a chapter's scenes as they are now, and to notice when one changed.
 import fs from "node:fs"
 import path from "node:path"
 import { sceneFolder } from "../../../engine/src/narration.ts"
@@ -10,7 +9,6 @@ const newest = (dir: string, keep: RegExp) => {
   return t
 }
 
-/** Each scene that can be played: its length in seconds, and a mark that changes when it does. */
 export function liveScenes(chapter: string) {
   const rigs = newest(path.join(chapter, "compositions", "_rig"), /\.(js|css)$/)
   return timeline(chapter).flatMap((t) => {

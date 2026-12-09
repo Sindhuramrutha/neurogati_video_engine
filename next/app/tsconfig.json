@@ -1,8 +1,11 @@
 {
-  "$comment": "Type-checked with next/node_modules/typescript; built with Bun (next/tools/build-app.ts).",
   "compilerOptions": {
     "target": "ESNext",
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "Preserve",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
@@ -11,8 +14,15 @@
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
-    "types": ["node"],
-    "typeRoots": ["../node_modules/@types"]
+    "types": [
+      "node"
+    ],
+    "typeRoots": [
+      "../node_modules/@types"
+    ]
   },
-  "include": ["src", "../engine/src/prompts.d.ts"]
+  "include": [
+    "src",
+    "../engine/src/prompts.d.ts"
+  ]
 }

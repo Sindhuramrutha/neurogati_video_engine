@@ -1,7 +1,3 @@
-// The facts of a scene's writing (25 Nov), measured by code so the Director need not guess, and the owner need not find them:
-// every line written on screen, when it is whole and how long it can be read, its size, its typeface (and whether it loaded),
-// and whether it is cut off. The scene is played through, four looks a second, without its grounds and pictures (stage.ts).
-// Kept per scene until the scene changes: <chapter>/.director/checks/facts/scene-NN.json
 import fs from "node:fs"
 import path from "node:path"
 import { timeline } from "../../../engine/src/root.ts"
@@ -11,13 +7,11 @@ import { onStage } from "./media/stage.ts"
 import { saveText } from "../../../engine/src/safe.ts"
 
 const STEP = 0.25
-/** Read at three words a second, after a moment to find it. */
 const needs = (words: number) => Math.min(8, 0.7 + words / 3)
 const SMALL = 28
 
 interface Line {
   text: string
-  /** When it is whole, and how long it can then be read (seconds). */
   from: number
   readable: number
   size: number
@@ -29,7 +23,6 @@ export interface Facts {
   wrong: { at: number; says: string }[]
 }
 
-/* In the page, before anything else: what is written, on canvases and in the document. Grounds and pictures are not drawn. */
 const RECORDER = `(() => {
   const P = CanvasRenderingContext2D.prototype, now = (window.__written = [])
   const gl = () => undefined
@@ -84,7 +77,6 @@ interface Seen {
   b: [number, number, number, number]
 }
 
-/** What is written at this moment: on its canvases (drawn since the last look) and in the document. */
 const look = () => {
   const w = (document.querySelector("hyperframes-player") as HTMLElement & { iframeElement: HTMLIFrameElement }).iframeElement.contentWindow! as Window & { __written: Seen[] }
   const out: Seen[] = w.__written.splice(0)
@@ -95,7 +87,6 @@ const look = () => {
     const e = n.parentElement
     const t = n.textContent?.trim()
     if (!e || !t || /^(SCRIPT|STYLE|TEMPLATE|TITLE)$/.test(e.tagName)) continue
-    // words and letters in spans are one line: taken together at their block
     let block: Element = e
     while (block.parentElement && /^inline/.test(w.getComputedStyle(block).display) && block.parentElement !== d.body) block = block.parentElement
     around.set(block, [...(around.get(block) ?? []), t])
@@ -157,7 +148,6 @@ async function measure(chapter: string, scene: number, length: number, mark: num
     },
     RECORDER,
   )
-  // a line as it is written word by word ("How can", "How can a") is its longest form
   const all = [...seen.entries()].sort((a, b) => b[0].length - a[0].length)
   const lines: Line[] = []
   for (const [text, e] of all) {
@@ -183,7 +173,6 @@ async function measure(chapter: string, scene: number, length: number, mark: num
   return { mark, lines, wrong: wrong.sort((a, b) => a.at - b.at) }
 }
 
-/** The facts of a section's scenes; only a scene that changed is measured again. */
 export async function factsOf(chapter: string, scenes: number[]): Promise<Map<number, Facts>> {
   const dir = workFolder(chapter, "checks", "facts")
   const live = liveScenes(chapter)
@@ -197,7 +186,6 @@ export async function factsOf(chapter: string, scenes: number[]): Promise<Map<nu
         const kept = JSON.parse(fs.readFileSync(file, "utf8")) as Facts
         if (kept.mark === s.mark) return void out.set(n, kept)
       } catch {
-        /* not measured yet */
       }
       const length = timeline(chapter).find((t) => t.scene === n)?.length ?? s.length
       const facts = await measure(chapter, n, length, s.mark)
@@ -208,7 +196,6 @@ export async function factsOf(chapter: string, scenes: number[]): Promise<Map<nu
   return out
 }
 
-/** In words, for the Director: what to put right, scene by scene; empty when nothing is. */
 export function factsInWords(facts: Map<number, Facts>) {
   return [...facts].sort((a, b) => a[0] - b[0]).flatMap(([n, x]) => x.wrong.map((w) => `- scene ${n}, ${w.at} s in: ${w.says}`)).join("\n")
 }

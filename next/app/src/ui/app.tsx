@@ -1,14 +1,9 @@
-// The app: the course chosen at the top; in the rail, the course (its chapters, voice, design, brand, music), the
-// chapter chosen from that course's chapters, and its four steps (Files, Director, Production, Video); the app's
-// own settings (keys, agents) under the gear. Each page has
-// a slim header: what it is, where it stands, in one line. The Director is the heart of it (plan item 27): the
-// owner's own agent, which makes the chapter and asks for the owner's approval along the way.
 import { render } from "preact"
 import { useEffect, useRef, useState } from "preact/hooks"
 import { CoursePage } from "./course.tsx"
 import { DirectorPage } from "./director.tsx"
 import { FilesPage, NewChapter, NewCourse } from "./files.tsx"
-import { agentLine, Band, Icon, Notice, stopName, useLive, type Chapter, type ChapterRow, type CourseRow, type IconName, DeleteDialog, post } from "./kit.tsx"
+import { agentLine, Band, Icon, Notice, stopName, useLive, type Chapter, type ChapterRow, type CourseRow, type IconName, type LanguageRow, languageLabel, courseHolds, DeleteDialog, post } from "./kit.tsx"
 import { ProductionPage } from "./production.tsx"
 import { SettingsPage } from "./settings.tsx"
 import { VideoPage } from "./video.tsx"
@@ -22,7 +17,6 @@ const steps: { key: Step; title: string; icon: IconName }[] = [
 ]
 
 type Mark = "done" | "busy" | "you" | "none"
-/** Where a step stands: one line, and a mark for the rail. */
 function standing(step: Step, c: Chapter): { line: string; mark: Mark } {
   const built = c.scenes.filter((s) => s.stage === "built" || s.stage === "reviewed").length
   if (step === "files") {
@@ -55,7 +49,6 @@ function standing(step: Step, c: Chapter): { line: string; mark: Mark } {
   return { line: "Not made yet.", mark: "none" }
 }
 
-/** The course in use, chosen from every course. */
 function CoursePicker({ courses, current, pick, gone }: { courses: CourseRow[]; current: string; pick: (id: string) => void; gone: (id: string) => void }) {
   const [open, setOpen] = useState(false)
   const [remove, setRemove] = useState<CourseRow>()
@@ -77,9 +70,7 @@ function CoursePicker({ courses, current, pick, gone }: { courses: CourseRow[]; 
               <div class="picker-line">
                 <button class={`chapter ${k.id === current ? "on" : ""}`} onClick={() => (pick(k.id), setOpen(false))}>
                   <span class="name">{k.title}</span>
-                  <span class="mono muted">
-                    {k.chapters} chapter{k.chapters === 1 ? "" : "s"}
-                  </span>
+                  <span class="mono muted">{courseHolds(k)}</span>
                 </button>
                 <button class="trash" title={`Delete ${k.title}`} onClick={() => (setRemove(k), setOpen(false))}>
                   <Icon name="trash" size={15} />
@@ -92,7 +83,7 @@ function CoursePicker({ courses, current, pick, gone }: { courses: CourseRow[]; 
       {remove && (
         <DeleteDialog
           title={`Delete the course "${remove.title}"?`}
-          what={remove.chapters ? `Its ${remove.chapters} chapter${remove.chapters === 1 ? "" : "s"} go with it: their files, scripts, scenes, voices and videos.` : "It has no chapters."}
+          what={courseHolds(remove) !== "empty" ? `All it holds goes with it (${courseHolds(remove)}): their files, scripts, scenes, voices and videos.` : "It holds nothing yet."}
           act={async () => (await post("/api/course/delete", { course: remove.id, all: true }), gone(remove.id))}
           close={() => setRemove(undefined)}
         />
@@ -101,15 +92,43 @@ function CoursePicker({ courses, current, pick, gone }: { courses: CourseRow[]; 
   )
 }
 
-const titles: Record<Step, string> = { files: "Files", director: "Director", production: "Production", video: "Video" }
-
-/** Where the app is, in the address: #k=<course>&c=<chapter>&l=<step, course, settings, new, new-course>. */
-const readPlace = () => {
-  const q = new URLSearchParams(location.hash.slice(1))
-  return { k: q.get("k") || "", c: q.get("c") || "", l: q.get("l") || "director" }
+function LanguagePicker({ course, view, all, pick, manage }: { course: CourseRow; view: string; all?: LanguageRow[]; pick: (code: string) => void; manage: () => void }) {
+  return (
+    <label class="picker lang-picker" title="The language this course is seen in: its chapters made in it">
+      <span class="picker-name">
+        <small>Language</small>
+        <span class="select">
+          <select
+            value={view}
+            onChange={(e) => {
+              const v = (e.target as HTMLSelectElement).value
+              if (v === "+manage") {
+                ;(e.target as HTMLSelectElement).value = view
+                manage()
+              } else pick(v)
+            }}
+          >
+            {course.languages.map((code, i) => (
+              <option value={code}>
+                {languageLabel(code, all)}
+                {i === 0 && course.languages.length > 1 ? " (main)" : ""}
+              </option>
+            ))}
+            <option value="+manage">+ Add or change languages…</option>
+          </select>
+        </span>
+      </span>
+    </label>
+  )
 }
 
-/** Tells the owner, outside the app too, when something new waits for them. */
+const titles: Record<Step, string> = { files: "Files", director: "Director", production: "Production", video: "Video" }
+
+const readPlace = () => {
+  const q = new URLSearchParams(location.hash.slice(1))
+  return { k: q.get("k") || "", c: q.get("c") || "", l: q.get("l") || "director", g: q.get("g") || "" }
+}
+
 function useTold(chapters?: ChapterRow[]) {
   const known = useRef<Set<string>>()
   useEffect(() => {
@@ -118,7 +137,6 @@ function useTold(chapters?: ChapterRow[]) {
     for (const r of chapters) {
       for (const s of r.waiting) now.add(`${r.id}|${r.name}: ${stopName(s).toLowerCase()} ${s === "scripts" ? "are" : "is"} ready for you`)
       if (r.agent.asking) now.add(`${r.id}|${r.name}: ${r.agent.name} asks you something`)
-      // stopped with nothing running (27 Nov: chapter 9 waited five hours for a conversation that never came)
       if (r.agent.quiet && !r.agent.asking && !r.agent.limit && !r.waiting.length) now.add(`${r.id}|${r.name}: ${r.agent.name} has stopped, and nothing is running`)
       if (r.agent.limit) now.add(`${r.id}|${r.name}: ${r.agent.name} stopped at its usage limit (until ${r.agent.limit})`)
       if (r.reopened) now.add(`${r.id}|${r.name}: the app opened ${r.reopened.agent} again after it restarted, and it goes on working`)
@@ -139,24 +157,30 @@ function App() {
   const { data: courses } = useLive<CourseRow[]>("/api/courses", 15000)
   const { data: chapters } = useLive<ChapterRow[]>("/api/chapters", 15000)
   useTold(chapters)
+  const { data: langs } = useLive<LanguageRow[]>("/api/languages", 3_600_000)
   const course = courses?.find((k) => k.id === place.k)
-  const mine = (chapters ?? []).filter((r) => r.courseId === place.k)
+  const viewOf = (k?: CourseRow) => (k?.languages.includes(place.g) ? place.g : (k?.languages[0] ?? "en"))
+  const view = viewOf(course)
+  const seen = (k: CourseRow | undefined, r: ChapterRow) => r.courseId === k?.id && (r.kind === "promo" || (r.language ?? k.languages[0]) === viewOf(k))
+  const every = (chapters ?? []).filter((r) => r.courseId === place.k)
+  const mine = (chapters ?? []).filter((r) => seen(course, r))
   const chapterId = mine.some((r) => r.id === place.c) ? place.c : ""
-  // nothing chosen yet: the first course, and its first chapter
   useEffect(() => {
     if (!courses?.length || !chapters) return
     const k = courses.some((x) => x.id === place.k) ? place.k : courses[0]!.id
-    const first = chapters.find((r) => r.courseId === k)
-    const c = chapters.some((r) => r.id === place.c && r.courseId === k) ? place.c : (first?.id ?? "")
-    if (k !== place.k || c !== place.c) move({ k, c, ...(c ? {} : { l: "course" }) })
-  }, [courses, chapters, place.k, place.c])
-  const special = ["course", "settings", "new", "new-course"].includes(place.l)
+    const row = courses.find((x) => x.id === k)
+    const first = chapters.find((r) => seen(row, r))
+    const c = chapters.some((r) => r.id === place.c && seen(row, r)) ? place.c : (first?.id ?? "")
+    if (k !== place.k || c !== place.c) move({ k, c, ...(c || ["course", "languages", "new", "new-story", "settings", "new-course"].includes(place.l) ? {} : { l: "course" }) })
+  }, [courses, chapters, place.k, place.c, place.g])
+  const special = ["course", "languages", "settings", "new", "new-story", "new-course"].includes(place.l)
   const step = special ? undefined : ((steps.find((s) => s.key === place.l)?.key ?? "director") as Step)
   const { data: c, error } = useLive<Chapter>(chapterId && step ? `/api/chapter?id=${encodeURIComponent(chapterId)}` : undefined)
   return (
     <>
       <header class="topbar">
-        <CoursePicker courses={courses ?? []} current={place.k} pick={(k) => move({ k, c: "", l: "director" })} gone={(k) => k === place.k && move({ k: "", c: "", l: "course" })} />
+        <CoursePicker courses={courses ?? []} current={place.k} pick={(k) => move({ k, c: "", l: "director", g: "" })} gone={(k) => k === place.k && move({ k: "", c: "", l: "course" })} />
+        {course && <LanguagePicker course={course} view={view} all={langs} pick={(g) => move({ g, c: "" })} manage={() => move({ l: "languages" })} />}
         <button class={`btn ${place.l === "new-course" ? "on" : ""}`} onClick={() => move({ l: "new-course" })}>
           <Icon name="plus" size={14} /> New course
         </button>
@@ -188,7 +212,7 @@ function App() {
                 else move({ c: v, l: step ?? "director" })
               }}
             >
-              {!mine.length && <option value="">{chapters ? "No chapters yet" : "Loading…"}</option>}
+              {!mine.length && <option value="">{!chapters ? "Loading…" : every.length ? `None in ${languageLabel(view, langs)} yet` : "No chapters yet"}</option>}
               {mine.map((r) => (
                 <option value={r.id}>
                   {r.waiting.length || r.agent.asking || r.agent.limit ? "❗ " : r.agent.working || r.making || r.voicing ? "● " : ""}
@@ -204,7 +228,6 @@ function App() {
             return (
               <button class={`nav-item step-${s.key} ${s.key === step ? "active" : ""}`} disabled={!chapterId} onClick={() => move({ l: s.key })}>
                 <span class="nav-num">{i + 1}</span>
-                {/* the step's name only (the owner, 21 Nov: no status lines under them); its mark says where it stands */}
                 <span class="nav-label">{s.title}</span>
                 {st?.mark === "you" ? <span class="mark you">!</span> : st?.mark === "busy" ? <span class="spinner" /> : st?.mark === "done" ? <span class="mark done" /> : null}
               </button>
@@ -216,23 +239,21 @@ function App() {
             <NewCourse done={(k) => move({ k, c: "", l: "course" })} />
           ) : !course || !chapters ? (
             <p class="muted">Loading…</p>
-          ) : place.l === "new" ? (
-            <NewChapter course={course} done={(id) => move({ c: id, l: "files" })} />
-          ) : place.l === "course" ? (
-            <CoursePage course={course} chapters={mine} open={(id) => move({ c: id, l: "director" })} add={() => move({ l: "new" })} gone={() => move({ k: "", c: "", l: "course" })} />
+          ) : place.l === "new" || place.l === "new-story" ? (
+            <NewChapter key={place.l} course={course} story={place.l === "new-story"} language={view} languages={langs} done={(id) => move({ c: id, l: place.l === "new-story" ? "director" : "files" })} />
+          ) : place.l === "course" || place.l === "languages" ? (
+            <CoursePage key={place.l} course={course} chapters={mine} every={every} view={view} languages={langs} see={(g) => move({ g, c: "" })} first={place.l === "languages" ? "languages" : undefined} open={(id) => move({ c: id, l: "director" })} add={() => move({ l: "new" })} addStory={() => move({ l: "new-story" })} gone={() => move({ k: "", c: "", l: "course" })} />
           ) : place.l === "settings" ? (
             <SettingsPage chapter={chapterId} />
           ) : !chapterId ? (
-            <CoursePage course={course} chapters={mine} open={(id) => move({ c: id, l: "director" })} add={() => move({ l: "new" })} gone={() => move({ k: "", c: "", l: "course" })} />
+            <CoursePage course={course} chapters={mine} every={every} view={view} languages={langs} see={(g) => move({ g, c: "" })} open={(id) => move({ c: id, l: "director" })} add={() => move({ l: "new" })} addStory={() => move({ l: "new-story" })} gone={() => move({ k: "", c: "", l: "course" })} />
           ) : error && !c ? (
             <Notice tone="bad">{error}</Notice>
           ) : !c || !step ? (
             <p class="muted">Loading…</p>
           ) : (
             <div class={`page ${step === "director" ? "page-chat" : ""}`}>
-              {/* a moment's lost connection (the app restarting) never takes the page away */}
               {error && <Notice tone="warn">The app does not answer just now; the page goes on as soon as it does.</Notice>}
-              {/* the Director's terminal takes the whole page (the owner, 21 Nov: "make it big screen"); the rail says where it stands */}
               {step !== "director" && <Band icon={steps.find((s) => s.key === step)!.icon} eyebrow={`${c.names.course} · ${c.names.chapter}`} title={titles[step]} line={standing(step, c).line} />}
               {step === "files" ? (
                 <FilesPage c={c} gone={() => move({ c: "", l: "course" })} />

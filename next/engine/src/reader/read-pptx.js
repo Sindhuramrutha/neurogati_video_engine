@@ -1,5 +1,3 @@
-// Reading a PowerPoint deck: each slide's shapes in reading order -- its headline, text, lists, tables and pictures
-// with their captions -- and the deck's design: its theme colours and fonts, and each slide's background.
 "use strict";
 const path = require("node:path");
 const ooxml = require("./ooxml");
@@ -18,7 +16,7 @@ const MOST_CARD_TITLE = 60;
 
 const NEAR_TIE = 0.92;
 
-const WIDEST_CAPTION_GAP = 914400;      // one inch, in EMU
+const WIDEST_CAPTION_GAP = 914400;
 
 const COVERS_THE_SLIDE = 0.97;
 
@@ -29,7 +27,6 @@ function aspectRatio(width, height) {
   return `${width / d}:${height / d}`;
 }
 
-/** A shape's box as fractions of the slide; a placeholder's from its layout when unset. */
 function shapeBox(shape, slide, width, height) {
   let { left, top, width: w, height: h } = shape.geometry();
   if ([left, top, w, h].includes(null) && shape.isPlaceholder && slide.layout) {
@@ -42,7 +39,6 @@ function shapeBox(shape, slide, width, height) {
   return [(left || 0) / width, (top || 0) / height, (w || 0) / width, (h || 0) / height];
 }
 
-// Where a line breaks: \n, \r, \r\n and the Unicode line and paragraph separators -- what a first line is.
 const LINE_BREAKS = new RegExp(String.fromCharCode(13, 10) + "|[" +
   String.fromCharCode(10, 11, 12, 13, 28, 29, 30, 133, 0x2028, 0x2029) + "]");
 
@@ -52,8 +48,6 @@ function shortFirstLine(shape) {
   return line.length <= MOST_HEADING ? line : "";
 }
 
-/** The slide's heading when it is not in a title placeholder: the largest text, the longer
- *  of two near-tied sizes (a kicker over its title). */
 function headlineOf(slide) {
   const candidates = [];
   for (const shape of slide.allShapes) {
@@ -70,7 +64,6 @@ function headlineOf(slide) {
   return close.reduce((best, c) => (c[1].length > best[1].length ? c : best)).slice(1);
 }
 
-/** The text against a picture, below or beside it and within an inch: its caption. */
 function captionNear(picture, slide) {
   const { left, top, width, height } = picture.geometry();
   if ([left, top, width, height].includes(null)) return ["", null];
@@ -91,7 +84,6 @@ function captionNear(picture, slide) {
   return nearest ? nearest.slice(1) : ["", null];
 }
 
-/** A card's title: one short line, all of it bold, not a sentence or a step's number. */
 function isCardTitle(el) {
   if (!el) return false;
   const lines = descendants(el, "a", "p")
@@ -110,7 +102,6 @@ function bulletOf(pPr) {
   return null;
 }
 
-/** A paragraph's bullet: its own, else inherited down the list styles. */
 function isBulleted(p, listStyles) {
   const own = bulletOf(child(p, "a", "pPr"));
   if (own !== null) return own;
@@ -124,8 +115,6 @@ function isBulleted(p, listStyles) {
 
 const ownListStyle = el => child(child(el, "p", "txBody"), "a", "lstStyle");
 
-/** Where a shape's bullets are looked up, nearest first: its own list style, its layout's
- *  and master's placeholder, the master's body and other styles. */
 function inheritedListStyles(shape, slide) {
   const styles = [];
   const own = ownListStyle(shape.el);
@@ -167,9 +156,6 @@ async function readPptx(file, assets) {
     const headingPath = [heading];
     blocks.push(block("heading", heading, headingPath, { level: 2, slide_number: number }));
 
-    // only the headline is taken out of the text (it is the slide's heading). A picture's caption stays in the text
-    // too: the source writes only a picture's place, not its caption, and a sentence beside a picture was lost from
-    // the lesson (21 Nov, chapter 1 slide 16: "Patients are often unaware of their deficit...")
     const consumed = new Set([key(headlineEl, heading)]);
     const captions = new Map();
     for (const shape of slide.allShapes) {
@@ -183,32 +169,25 @@ async function readPptx(file, assets) {
       blocks.push(block("figure", `${caption} (slide ${number})`, headingPath, {
         asset_path: assets ? assets.store(image.blob, `.${image.ext}`) : "", slide_number: number }));
     };
-    // in the order the shapes were made: measured 21 Nov on the 13 decks, that is the author's reading order (reordering
-    // by position made timelines, numbered steps and stat cards worse on every slide it changed)
     for (const shape of slide.allShapes) {
       if (shape.el === titleEl) continue;
-      // the slide's number, date and footer are the deck's packaging, not its lesson
       if (["sldNum", "dt", "ftr"].includes(shape.phType)) continue;
       if (shape.hasTextFrame) {
         const styles = inheritedListStyles(shape, slide);
         for (const p of shape.paragraphs) {
-          // fields (a date, a number) and line breaks kept: a break inside a paragraph is a space between words
           const line = paragraphText(p).replace(/\v/g, " ").replace(/\s+/g, " ").trim();
           if (!line || consumed.has(key(shape.el, line))) continue;
           const kind = isCardTitle(shape.el) ? "heading" : isBulleted(p, styles) ? "list_item" : "paragraph";
           blocks.push(block(kind, line, headingPath, { level: kind === "heading" ? 3 : 0, slide_number: number }));
         }
-        // a shape filled with a picture
         const image = shape.image;
         if (image) figure(shape, image);
       } else if (shape.hasTable) {
         const rendered = renderTable(shape.tableRows());
         if (rendered) blocks.push(block("table", rendered, headingPath, { slide_number: number }));
       } else if (shape.hasDiagram) {
-        // SmartArt: its text lives in its own part, node by node
         for (const t of shape.diagramTexts()) blocks.push(block("list_item", t, headingPath, { slide_number: number }));
       } else if (shape.hasChart) {
-        // a chart: its title, and its data as a table
         const { title: chartTitle, rows } = shape.chartData();
         if (chartTitle) blocks.push(block("paragraph", `Chart: ${chartTitle}`, headingPath, { slide_number: number }));
         const rendered = rows.length > 1 ? renderTable(rows) : "";
@@ -227,7 +206,6 @@ async function readPptx(file, assets) {
   return blocks;
 }
 
-// An element is identified by the element itself; a key joins it to a line of text.
 const ids = new WeakMap();
 
 let nextId = 1;
@@ -238,7 +216,6 @@ function key(el, line) {
   return `${ids.get(el)}|${line}`;
 }
 
-/** The theme's name, colour scheme and fonts (_deck_theme). */
 function deckTheme(deck) {
   const doc = deck.theme();
   if (!doc) return ["", {}, "", ""];
@@ -256,8 +233,6 @@ function deckTheme(deck) {
   return [attr(root, "name"), colours, typeface("major"), typeface("minor")];
 }
 
-// A theme colour by the scheme's codes, as PowerPoint resolves them:
-// the hyperlink colours have no key there, so they resolve to nothing here too.
 const SCHEME = { bg1: "lt1", bg2: "lt2", tx1: "dk1", tx2: "dk2", dk1: "dk1", dk2: "dk2", lt1: "lt1", lt2: "lt2",
   accent1: "accent1", accent2: "accent2", accent3: "accent3", accent4: "accent4", accent5: "accent5", accent6: "accent6" };
 
@@ -314,7 +289,6 @@ function settingColour(holder, theme) {
 
 const background = (fields, from) => ({ colour: "", gradient: [], asset_path: "", ...fields, inherited_from: from });
 
-/** What is behind a slide, in PowerPoint's order (slide_background). */
 function slideBackground(slide, assets, theme, width, height) {
   const shows = holder => attr(holder.root, "showMasterSp") !== "0";
   if (width && height && shows(slide)) {
@@ -336,7 +310,6 @@ function slideBackground(slide, assets, theme, width, height) {
   return fallback.startsWith("#") ? background({ colour: fallback }, "theme") : null;
 }
 
-/** How a deck is put together: where things sit, and how it is styled (read_pptx_design). */
 async function readPptxDesign(file, assets, { layout = true, backgrounds = true, styling = true, storePictures = true } = {}) {
   const deck = await ooxml.Deck.open(file);
   let design = null;

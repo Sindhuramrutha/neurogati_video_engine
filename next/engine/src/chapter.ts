@@ -1,4 +1,3 @@
-// A chapter's scenes, as the planner made them: compositions/scene-NN/ folders holding content.md.
 import fs from "node:fs"
 import path from "node:path"
 import { sceneFolder } from "./narration.ts"
@@ -14,6 +13,5 @@ export function scenes(chapter: string): number[] {
     .sort((a, b) => a - b)
 }
 
-/** Each scene's files, relative to the chapter. */
 export const sceneFiles = (chapter: string, names: readonly string[]) =>
   scenes(chapter).flatMap((n) => names.map((f) => path.relative(chapter, path.join(sceneFolder(chapter, n), f)).replaceAll("\\", "/")))

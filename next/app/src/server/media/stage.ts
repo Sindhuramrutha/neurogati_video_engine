@@ -1,7 +1,3 @@
-// A scene opened as the owner watches it live (main.ts /live), in the renderer's own browser, on the processor only, to be looked
-// at by code (25 Nov): a still picture of any moment in a second or two, and the facts no eye sees: every piece of writing, how
-// long it can be read, in which typeface, whether it is cut off (facts.ts). A few scenes at a time; the browser closes when
-// nobody has used it for a while.
 import { createRequire } from "node:module"
 import fs from "node:fs"
 import os from "node:os"
@@ -11,7 +7,6 @@ import { repo } from "../../../../engine/src/places.ts"
 import { windows } from "../../../../engine/src/platform.ts"
 import { chrome } from "./common.ts"
 
-/* as much of puppeteer as is used here (HyperFrames' own copy: the app has none) */
 interface Page {
   goto(url: string): Promise<unknown>
   evaluate<A extends unknown[], R>(f: (...a: A) => R | Promise<R>, ...a: A): Promise<R>
@@ -37,7 +32,6 @@ function puppeteer() {
         const found = createRequire(path.join(hf, p, "package.json"))(name) as { default?: unknown }
         return (found.default ?? found) as { launch(o: unknown): Promise<Browser> }
       } catch {
-        /* the next place */
       }
   throw new Error("the renderer's browser driver is not here: run the installer again")
 }
@@ -53,14 +47,11 @@ async function enter() {
   if (users >= MOST || (users > 0 && os.freemem() < 1.6 * 2 ** 30)) await new Promise<void>((go) => waiting.push(go))
   users++
   clearTimeout(timer)
-  // one browser for all, opened by the first who comes: no await between asking and opening (25 Nov: three came at once, each
-  // opened its own, and two were never closed)
   if (!browser || live?.connected === false) {
     live = undefined
     const opening = puppeteer().launch({
       executablePath: chrome(),
       headless: true,
-      // the processor only: no graphics card is opened (tools/hyperframes-gate.mjs)
       args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-gpu-compositing", "--disable-gpu-process-for-dx12-info-collection", "--mute-audio", ...(process.env.CI ? ["--no-sandbox"] : [])],
       env: { ...process.env, ...(windows ? { VK_LOADER_DRIVERS_SELECT: "*swiftshader*", VK_LOADER_LAYERS_DISABLE: "~implicit~", DISABLE_LAYER_NV_OPTIMUS_1: "1" } : {}) },
     })
@@ -84,28 +75,21 @@ function leave() {
 process.once("exit", () => void browser?.then((b) => b.close()).catch(() => undefined))
 
 export interface Stage {
-  /** Goes to a second of the scene and lets it draw. */
   go(t: number): Promise<void>
-  /** A picture of it now, 960 wide. */
   shot(file: string): Promise<void>
   page: Page
 }
 
 const port = () => Number(process.env.APP_PORT ?? 20130)
 
-/** What went wrong while each scene last played here ("<chapter>|<scene>"): errors its code threw, files it could not load,
- *  a timeline it never registered. Empty when it played clean. */
 export const playing = new Map<string, string[]>()
 
-/** Opens a scene, gives it to `work`, closes it. `before`: a script run in its page first (the recorder of facts.ts). */
 export async function onStage<T>(chapter: string, scene: number, work: (s: Stage) => Promise<T>, before?: string): Promise<T> {
   const b = await enter().catch((e: unknown) => (leave(), Promise.reject(e)))
   let page: Page | undefined
   try {
     const p = (page = await b.newPage())
     await p.setViewport({ width: 960, height: 540 })
-    // what goes wrong while the scene really plays is the truth about it (28 Nov: the static lint reads scene.html only,
-    // not the scene.js a Director writes): an error thrown by its code, a file of its own that is not there
     const wrong: string[] = []
     const mine = `/live/${chapterId(chapter).split("/").slice(1).map(encodeURIComponent).join("/")}/`
     const note = (s: string) => void (wrong.length < 12 && !wrong.includes(s) && wrong.push(s))
@@ -119,8 +103,6 @@ export async function onStage<T>(chapter: string, scene: number, work: (s: Stage
     await p.evaluate(
       (src: string) => {
         const e = document.createElement("hyperframes-player")
-        // neither of the player's own loading cards is ever in a picture (27 Nov: its "loading assets" card, a cyan-green
-        // mark at the centre, was in the Director's first frames; four Directors reported it as something in their scene)
         for (const [k, v] of Object.entries({ src, "no-load-timeout": "", muted: "", "shader-loading": "none", "assets-loading-ui": "none" })) e.setAttribute(k, v)
         e.style.cssText = "display:block;width:960px;height:540px"
         document.body.append(e)
@@ -134,17 +116,14 @@ export async function onStage<T>(chapter: string, scene: number, work: (s: Stage
         const e = document.querySelector("hyperframes-player") as HTMLElement & { seek(t: number): void; currentTime: number; iframeElement: HTMLIFrameElement }
         const w = e.iframeElement.contentWindow!
         const frame = () => new Promise<void>((r) => w.requestAnimationFrame(() => r()))
-        // a moment beside it first: what draws only when time moves draws again
         e.seek(to + 0.03)
         await frame()
         e.seek(to)
         for (let i = 0; i < 40 && Math.abs(e.currentTime - to) > 0.05; i++) await frame()
-        // what it is still loading is in before the look (two seconds at most: a picture that never comes is not waited for)
         for (let i = 0; i < 120 && e.hasAttribute("assets-loading"); i++) await frame()
         await frame()
         await frame()
       }, t)
-    // its pictures and typefaces in, before anything is looked at
     await go(0.1)
     await p.evaluate(async () => {
       const w = (document.querySelector("hyperframes-player") as HTMLElement & { iframeElement: HTMLIFrameElement }).iframeElement.contentWindow!
@@ -157,8 +136,6 @@ export async function onStage<T>(chapter: string, scene: number, work: (s: Stage
   }
 }
 
-/** In the page, before anything else: every WebGL surface a scene opens is counted (a browser keeps about sixteen on a
- *  page and silently empties the oldest: 25 Nov, a section of fifteen lost its grounds with only a console warning). */
 const COUNT_SURFACES = `(() => {
   const get = HTMLCanvasElement.prototype.getContext, seen = new WeakSet()
   window.__surfaces = 0
@@ -168,10 +145,8 @@ const COUNT_SURFACES = `(() => {
     return c
   }
 })()`
-/** How many WebGL surfaces each scene opened, when it was last looked at ("<chapter>|<scene>"). */
 export const surfaces = new Map<string, number>()
 
-/** Pictures of a scene at these seconds (in time order): their files. */
 export async function stills(chapter: string, scene: number, times: number[], out: string) {
   fs.rmSync(out, { recursive: true, force: true })
   fs.mkdirSync(out, { recursive: true })
@@ -190,7 +165,6 @@ export async function stills(chapter: string, scene: number, times: number[], ou
         .evaluate(() => ((document.querySelector("hyperframes-player") as HTMLElement & { iframeElement: HTMLIFrameElement }).iframeElement.contentWindow as Window & { __surfaces?: number }).__surfaces ?? 0)
         .catch(() => 0)
       surfaces.set(`${chapter}|${scene}`, n)
-      // the timeline the player drives: without it nothing in the scene moves, and the film would show its first frame
       const id = `scene-${String(scene).padStart(2, "0")}`
       const has = await s.page
         .evaluate((id: string) => {

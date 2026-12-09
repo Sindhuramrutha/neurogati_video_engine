@@ -1,5 +1,3 @@
-// Every tool of the app's MCP server, in the order a chapter is made. A tool is one file's export; adding one is a
-// line here.
 import { chapterTools } from "./chapter.ts"
 import type { Tool } from "./kit.ts"
 import { craftTools } from "./craft.ts"

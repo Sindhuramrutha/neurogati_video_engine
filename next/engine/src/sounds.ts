@@ -1,8 +1,3 @@
-// Sound design (the owner chose it, 21 Nov): small sound effects on the moments that matter (a whoosh on a
-// transition, a soft hit as something lands), placed by the Director per scene in compositions/scene-NN/sounds.json
-// and mixed into the video by the app, under the voice. The library is HyperFrames' bundled set (Pixabay Content
-// License: free, no attribution needed; credited anyway), read where the vendor tree keeps it.
-//   sounds.json   [{ at, sound, volume? }]   at: a cue name or seconds into the scene
 import fs from "node:fs"
 import path from "node:path"
 import { sceneFolder } from "./narration.ts"
@@ -21,12 +16,9 @@ export interface SoundInfo {
 export interface Sound {
   at: string | number
   sound: string
-  /** 0-0.4, relative to the voice (default 0.2: felt more than heard, never over the words; 21 Nov at 0.35 the
-   *  effects and the music together made the sound uneasy). */
   volume?: number
 }
 
-/** The sounds there are, with their length and what each is for. */
 export function sounds(): SoundInfo[] {
   const file = path.join(soundLibrary, "manifest.json")
   if (!fs.existsSync(file)) return []
@@ -47,7 +39,6 @@ export function readSounds(chapter: string, scene: number): Sound[] {
   }
 }
 
-/** Each sound's time in the scene and its file; throws with every problem at once. */
 export function resolveSounds(chapter: string, scene: number, list: Sound[]) {
   const cues = readCues(chapter, scene)
   if (!cues) throw new Error(`scene ${scene} has no voice yet: its sounds are timed to its cues. Set them once voice_status says it is spoken`)
@@ -75,7 +66,6 @@ export function saveSounds(chapter: string, scene: number, list: Sound[]) {
   return out
 }
 
-/** Copies the sounds a chapter uses into its assets/sounds/ (a composition loads files inside its own folder). */
 export function shareSounds(chapter: string, files: string[]) {
   const to = path.join(chapter, "assets", "sounds")
   for (const f of new Set(files)) {

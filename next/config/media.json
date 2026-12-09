@@ -1,5 +1,4 @@
 {
-  "$comment": "The media services the app's tools use (plan item 27), with the model each one calls and its price per image in US dollars (for the Director's estimates; check the provider's page, prices change). Keys are never here: the owner enters them on the app's Keys page (stored in runtime-data/app/keys.json, outside the repo). Free ones first in each list.",
   "generators": [
     {
       "id": "cloudflare",
@@ -203,6 +202,54 @@
   "voiceModels": {
     "openai": "gpt-4o-mini-tts",
     "elevenlabs": "eleven_multilingual_v2",
-    "gemini": "gemini-2.5-flash-preview-tts"
+    "gemini": "gemini-3.8-flash-tts"
+  },
+  "voicePrices": {
+    "openai": {
+      "perMinute": 0.015,
+      "basis": "gpt-4o-mini-tts is billed by tokens ($0.60 per million of text in, $12 per million of audio out); OpenAI's page gives no price per minute, so this is its earlier estimate of about $0.015 a minute.",
+      "source": "https://developers.openai.com/api/docs/pricing",
+      "checked": "7 Dec 2026"
+    },
+    "gemini": {
+      "perMinute": 0.0193,
+      "free": "Free within the Gemini API's free tier (its daily limits are shown in Google AI Studio); the price is for the paid tier.",
+      "basis": "Billed by tokens: $10 per million of audio out, 32 tokens a second (1,920 a minute), plus $0.50 per million of text in.",
+      "source": "https://aistudio.google.com/docs/pricing",
+      "checked": "7 Dec 2026"
+    },
+    "elevenlabs": {
+      "perThousandChars": 0.08,
+      "basis": "Multilingual v2 through the API: $0.08 per 1,000 characters, the same on every plan; a plan includes a monthly allowance. The free plan (10,000 characters) may not be used commercially.",
+      "plans": [
+        {
+          "name": "Starter",
+          "price": 6,
+          "chars": 75000
+        },
+        {
+          "name": "Creator",
+          "price": 22,
+          "chars": 275000
+        },
+        {
+          "name": "Pro",
+          "price": 99,
+          "chars": 1238000
+        },
+        {
+          "name": "Scale",
+          "price": 299,
+          "chars": 3738000
+        },
+        {
+          "name": "Business",
+          "price": 990,
+          "chars": 12375000
+        }
+      ],
+      "source": "https://elevenlabs.io/pricing/api",
+      "checked": "7 Dec 2026"
+    }
   }
 }

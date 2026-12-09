@@ -1,17 +1,10 @@
-// The app's skills (21 Nov): written guides the Director reads before each kind of work, the same for every course.
-//   next/skills/<id>/SKILL.md   frontmatter (name, description), then the guide
-// They ship with the app and are edited in Settings > Skills. The Director's brief names each one by its path, so any
-// agent (Claude Code, Codex, Gemini CLI) can read them. They are the only design guide: a course has no second one
-// (the owner, 21 Nov).
 import fs from "node:fs"
 import path from "node:path"
 import { repo } from "./places.ts"
 
 export const skillsFolder = path.join(repo, "next", "skills")
 
-/** When the Director reads each skill, in the order of the work (25 Nov: one agent, seven skills, each at its stage;
- *  27 Nov: a library: intake finds what the input and the owner want, and names the skills this chapter reads). */
-const order = ["using-the-app", "intake", "teaching", "direction", "scripted-source", "story-and-script", "openings-and-closings", "lecture", "look-and-pictures", "composition", "storyboard-and-motion", "maths-on-screen", "code-on-screen", "finishing", "thumbnails", "improving", "promo"]
+const order = ["using-the-app", "intake", "teaching", "direction", "scripted-source", "story-and-script", "openings-and-closings", "lecture", "look-and-pictures", "composition", "storyboard-and-motion", "maths-on-screen", "code-on-screen", "finishing", "thumbnails", "improving", "promo", "stories"]
 const when: Record<string, string> = {
   "using-the-app": "first, in every conversation: how the work is judged, the files, the tools, the stops, how a scene is built",
   intake: "second, before any plan: what the input is, what the owner wants (two or three rounds of questions), and which skills this chapter needs",
@@ -29,6 +22,7 @@ const when: Record<string, string> = {
   finishing: "when a section's scenes are built, before its stop",
   thumbnails: "when every section is with the owner: the chapter's thumbnail, before make_thumbnail and its stop",
   promo: "only as the course's promo Director: the whole promo, from intake to its render",
+  stories: "only as a story's Director: the story, its characters, pictures and motion, from intake to its render",
   improving: "when the owner points at any problem, or asks to improve or change what is already built",
 }
 
@@ -52,7 +46,6 @@ const front = (text: string) => {
   return fields
 }
 
-/** Every skill, in the order of the work. */
 export function listSkills(): Skill[] {
   if (!fs.existsSync(skillsFolder)) return []
   const ids = fs.readdirSync(skillsFolder).filter((d) => fs.existsSync(path.join(skillsFolder, d, "SKILL.md")))
@@ -61,12 +54,10 @@ export function listSkills(): Skill[] {
     const file = path.join(skillsFolder, id, "SKILL.md")
     const text = fs.readFileSync(file, "utf8")
     const f = front(text)
-    // its icon, from its own frontmatter ("icon: 🎓"), so the owner changes it with the skill
     return { id, name: f.name ?? id, icon: f.icon ?? "", description: f.description ?? "", when: when[id] ?? "when its work comes up", text, file }
   })
 }
 
-/** Saves the owner's edit of one skill (its whole SKILL.md, frontmatter included). */
 export function saveSkill(id: string, text: string) {
   if (!/^[a-z0-9-]+$/.test(id) || !fs.existsSync(path.join(skillsFolder, id, "SKILL.md"))) throw new Error(`no such skill: ${id}`)
   if (!front(text).name) throw new Error("a skill starts with its frontmatter: ---, name: …, description: …, ---")
@@ -74,7 +65,6 @@ export function saveSkill(id: string, text: string) {
   return { saved: id }
 }
 
-/** The lines the Director's brief carries: each skill, when to read it, and where it is. */
 export const skillLines = () =>
   listSkills()
     .map((s) => `- **${s.name}**, ${s.when}: \`${s.file.replaceAll("\\", "/")}\``)

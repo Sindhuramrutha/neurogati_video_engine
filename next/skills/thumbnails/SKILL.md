@@ -75,7 +75,7 @@ These are hard rules, the same as in the video:
 - The chapter's name exactly as the owner gave it (the course's `kit/opening.md` when it has the names).
 - Only what the chapter teaches. No claim, number or promise the chapter does not make.
 - Real people and real works only as their real pictures; no invented face for a real person.
-- No book page or book figure as the picture (the professor, 2 Dec): remake it, find a similar real picture, or draw it.
+- No book page or book figure as the picture: remake it, find a similar real picture, or draw it.
 - Every picture you bring in has its source recorded (`record_source`), as in the scenes.
 
 Not for this course: shocked faces, red arrows, circles around nothing, ALL CAPITALS shouting, "YOU WON'T BELIEVE". A

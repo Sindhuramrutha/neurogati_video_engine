@@ -1,17 +1,3 @@
-// Narration as it is spoken: names said right, and room to breathe.
-//
-// - Pronunciations. A name a voice says wrong (Loewi, Du Bois-Reymond) is respelled for
-//   the voice only -- "Loewi" sent as "Lervee" -- and the word timings that come back are
-//   given the real spelling again, so subtitles, chapters and the beats a scene times to
-//   its words still read "Loewi". Every engine gets the respellings: Kokoro reads names
-//   through espeak here, not a dictionary of its own, and espeak needs them too.
-// - Pauses. A scene is spoken sentence by sentence and the pieces joined with a breath --
-//   a longer one before a sentence that turns the idea ("But", "Now") -- and a section
-//   scene by scene, a longer pause between scenes. Each piece is cut to its own speech
-//   first, so a pause is exactly as planned whatever silence the voice left.
-//
-// Scenes are measured, and the render speaks, through `speak` and `speakScenes` here, so
-// the timing a scene was made to and the timing it is cut to cannot differ.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -19,23 +5,19 @@ const tools = require("./tools");
 const speech = require("./speech");
 const { RT } = require("./paths");
 
-const SCENE_PAUSE_MS = 1100;       // between two scenes of a section: the picture settles
-const SENTENCE_PAUSE_MS = 1000;    // after a sentence: with its own fall, about 1.2 s -- room to absorb (17 Nov)
-const TURN_PAUSE_MS = 1400;        // before one that turns the idea ("But", "Now"): about 1.6 s
+const SCENE_PAUSE_MS = 1100;
+const SENTENCE_PAUSE_MS = 1000;
+const TURN_PAUSE_MS = 1400;
 const TURNS = new Set("but however now later then next so yet still instead meanwhile first second third finally today".split(" "));
-const EDGE_BEFORE_MS = 60;         // kept before a piece's first word
-const EDGE_AFTER_MS = 200;         // and after its last: the word's own fall, never clipped
+const EDGE_BEFORE_MS = 60;
+const EDGE_AFTER_MS = 200;
 
 const SENTENCE_END = /(?<=[.?!])["')\]]*\s+(?=["'([]?[A-Z0-9])/g;
 const NOT_AN_END = /(?:\b[A-Z]|\b(?:Dr|Mr|Mrs|Ms|St|Prof|vs|etc|e\.g|i\.e|cf|No|Fig))\.$/;
 const WORD = /\S+/g;
 const EDGE = /^\W+|\W+$/g;
-const isSaid = token => /[\p{L}\p{N}]/u.test(token);   // what a voice gives a timing for
+const isSaid = token => /[\p{L}\p{N}]/u.test(token);
 
-/**
- * The text the voice is given, and for each token it will say, which written word it
- * stands for: [place, as written].
- */
 function respell(text, sounds) {
   const lowered = new Map(Object.entries(sounds || {}).filter(([k, v]) => k.trim() && String(v).trim())
     .map(([k, v]) => [k.toLowerCase().split(/\s+/).filter(Boolean).join(" "), String(v).trim()]));
@@ -69,11 +51,6 @@ function respell(text, sounds) {
   return [said.join(" "), origin];
 }
 
-/**
- * The timings with every word given its written spelling, a respelled name's parts joined
- * into one. Only the tokens a voice times (words and numbers, not a lone mark) are
- * matched; left alone when the counts differ -- a wrong match is worse than none.
- */
 function restore(words, saidText, origin) {
   const timed = (saidText.match(WORD) || []).map((token, i) => [token, origin[i]]).filter(([token]) => isSaid(token)).map(([, o]) => o);
   if (!words.length || words.length !== timed.length) return words;
@@ -88,7 +65,6 @@ function restore(words, saidText, origin) {
   return merged;
 }
 
-/** The narration's sentences, in order; an initial or a title does not end one. */
 function sentences(text) {
   const found = [];
   let start = 0;
@@ -101,8 +77,6 @@ function sentences(text) {
   return found.filter(Boolean);
 }
 
-/** The pause after each sentence: a breath, a longer one before a turn, none after the last. `pace` (ms) sets them:
- *  { sentence, turn } (the new app's course settings, 22 Nov); unset, the old defaults. */
 function breaths(parts, pace = {}) {
   return parts.map((_, i) => {
     const following = parts[i + 1] || "";
@@ -115,7 +89,6 @@ function breaths(parts, pace = {}) {
 const scratch = () => fs.mkdtempSync(path.join(RT, "tmp", "speech-"));
 const ensureTmp = () => fs.mkdirSync(path.join(RT, "tmp"), { recursive: true });
 
-/** One run of speech, its names said as the pronunciation list says. */
 async function speakPiece(text, target, provider, voice, sounds) {
   const [said, origin] = respell(text, sounds);
   const spoken = await speech.synthesiseNarration(said, target, provider, voice);
@@ -125,7 +98,6 @@ async function speakPiece(text, target, provider, voice, sounds) {
   return { ...spoken, words };
 }
 
-/** One scene's narration: sentence by sentence, a breath between them. */
 async function speak(text, target, provider, voice, sounds = {}, pace = {}) {
   const parts = sentences(text);
   if (parts.length <= 1) return speakPiece(text, target, provider, voice, sounds);
@@ -138,10 +110,6 @@ async function speak(text, target, provider, voice, sounds = {}, pace = {}) {
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 }
 
-/**
- * A section, scene by scene, a pause after each: `pausesMs` one per scene (the plan's
- * scene joins; the last is the quiet before the next section), else `pauseMs` between.
- */
 async function speakScenes(scenes, target, provider, voice, sounds = {}, pauseMs = SCENE_PAUSE_MS, pausesMs = []) {
   const kept = scenes.map((scene, i) => [scene, i < pausesMs.length ? pausesMs[i] : null]).filter(([scene]) => scene.trim());
   const texts = kept.map(([scene]) => scene);
@@ -156,7 +124,6 @@ async function speakScenes(scenes, target, provider, voice, sounds = {}, pauseMs
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 }
 
-/** [start, end] in ms of a piece to keep: its speech and a short edge; all of it without timings. */
 function speechSpan(piece) {
   if (!piece.words.length) return [0, piece.duration_ms];
   const first = piece.words[0].start_ms;
@@ -164,7 +131,6 @@ function speechSpan(piece) {
   return [Math.max(0, first - EDGE_BEFORE_MS), Math.min(piece.duration_ms, last + EDGE_AFTER_MS)];
 }
 
-/** Pieces joined, each followed by its gap; the word timings moved to where they land. */
 async function join(pieces, gaps, target) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const spans = pieces.map(speechSpan);

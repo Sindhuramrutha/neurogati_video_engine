@@ -1,7 +1,3 @@
-// The voice and alignment models, fetched once from Hugging Face into the project folder
-// (.rt/m/<short name>/...: short, because native code opens them and Windows paths are
-// limited). A file is written beside its place as .part and renamed when whole, so a
-// download cut off is never mistaken for a model; a later call resumes it.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -9,9 +5,8 @@ const { RT } = require("./paths");
 
 const MODELS = path.join(RT, "m");
 const HUB = "https://huggingface.co";
-const busy = new Map();            // one download of a file at a time, however many ask
+const busy = new Map();
 
-/** Where `name`'s files live; nothing is fetched. */
 const folderOf = name => path.join(MODELS, name);
 
 const isPresent = (name, files) => files.every(file => fs.existsSync(path.join(folderOf(name), file)));
@@ -35,10 +30,6 @@ async function fetchOne(repo, file, target, onBytes) {
   fs.renameSync(part, target);
 }
 
-/**
- * `files` of `repo` in .rt/m/<name>/, fetched when missing; returns the folder.
- * `progress(text)` hears how far a download has come.
- */
 async function ensure(name, repo, files, progress = () => {}) {
   const folder = folderOf(name);
   for (const file of files) {

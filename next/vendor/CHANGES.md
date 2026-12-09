@@ -7,7 +7,7 @@ changed only where an extension point cannot do the job, and **every such change
 here**: so an upstream update can be taken without losing ours. See
 [docs/REINNOVATION-PLAN.md](../../docs/REINNOVATION-PLAN.md), Decided items 3 and 9.
 
-**OpenCode is no longer one of them** (19 Nov, plan item 23): it is our own code now, in `next/harness/`, with its
+**OpenCode is no longer one of them**: it is our own code now, in `next/harness/`, with its
 origin, its licence and our changes in [next/harness/README.md](../harness/README.md).
 
 ## The three
@@ -33,7 +33,7 @@ Each project's own `LICENSE` and notices stay in its folder, unchanged.
 - **Long paths:** Open Design and HyperFrames hold paths past Windows' 260-character limit.
   `core.longpaths` is set in each submodule, and Windows' `LongPathsEnabled` must be on.
 - **Short submodule names** (`od`, `omr`, `hf` in `.gitmodules`): with the full path as
-  its name, git for Windows refused each submodule (`'$GIT_DIR' too big`, 18 Nov), because
+  its name, git for Windows refused each submodule, because
   this repository's own path is 203 characters. A short name keeps git's internal folder
   (`.git/modules/<name>`) short.
 - **HyperFrames on Windows:** a few test fixtures under `packages/producer/tests/` differ only

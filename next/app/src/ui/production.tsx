@@ -1,6 +1,3 @@
-// The Production step: the chapter, section by section. Each section is a card with its live player (its scenes as they are
-// now, nothing rendered) and its scenes; a scene opens to its own player and its tabs (its source, plan, script, images, code
-// and checks, in the order it is made). Approvals for a section sit on its card.
 import type { RefObject } from "preact"
 import { useEffect, useRef, useState } from "preact/hooks"
 import { CodeEditor, MdEditor } from "./editor.tsx"
@@ -11,10 +8,8 @@ const pad = (n: number) => String(n).padStart(2, "0")
 const spoken = (text?: string) => (text ?? "").replace(/\{[a-z0-9-]+\}/gi, "")
 const isBuilt = (s: Scene) => (s.stage === "built" || s.stage === "reviewed") && !!s.seconds
 
-/** A file the owner may edit by hand: shown as read; Edit opens it as text. */
 function Editable({ c, path, text, reading }: { c: Chapter; path: string; text?: string; reading?: (t: string) => string }) {
   const [draft, setDraft] = useState<string>()
-  // the text as it was when editing began: the save is refused if the Director changed it meanwhile
   const [base, setBase] = useState<string>("")
   const { busy, error, run } = useAction()
   if (draft !== undefined)
@@ -45,12 +40,9 @@ function Editable({ c, path, text, reading }: { c: Chapter; path: string; text?:
   )
 }
 
-/** How a drawing stands, in a few words. */
 const progress = (p: Chapter["previews"][string]) =>
   p.started ? `${p.of ? `${p.done ?? 0} of ${p.of} scene${p.of === 1 ? "" : "s"} drawn` : "being drawn"}, started ${ago(p.started)}` : p.ahead ? `waits its turn: ${p.ahead} before it` : "waits its turn"
 
-/** The section as a video file, in the player's bar: there already, it is saved at once; else it is drawn first (only what
- *  changed), and saved by itself when it is done. */
 function Download({ c, n, ready }: { c: Chapter; n: number; ready: boolean }) {
   const p = c.previews[`section-${n}`]
   const { busy, error, run } = useAction()
@@ -91,7 +83,6 @@ function Download({ c, n, ready }: { c: Chapter; n: number; ready: boolean }) {
 const sceneState = (s: Scene) =>
   s.stage === "reviewed" || s.stage === "built" ? ["Built", "ok"] : s.stage === "voice" ? ["Spoken", "voice"] : s.stage === "script" ? ["Written", "script"] : ["Planned", "muted"]
 
-/** A scene's plan: the Director's direction and what the scene is for. */
 function ScenePlan({ s }: { s: Scene }) {
   if (!s.direction && !s.concept) return <p class="muted">Not planned yet.</p>
   return (
@@ -118,11 +109,9 @@ const size = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b
 
 const isImage = (f: { path: string }) => kindOf(f.path) === "image"
 
-/** The scene's pictures: every image in its folder (the source's own, archive pictures, generated ones, diagrams). */
 function SceneImages({ c, s }: { c: Chapter; s: Scene }) {
   const all = (s.files ?? []).filter(isImage)
   const [tries, setTries] = useState(false)
-  // once the scene is built, its pictures are those it uses; the rest are tries
   const unused = all.filter((f) => f.unused)
   const images = tries ? all : all.filter((f) => !f.unused)
   return (
@@ -146,22 +135,16 @@ function SceneImages({ c, s }: { c: Chapter; s: Scene }) {
   )
 }
 
-/** The scene's build: its composition, look, motion and timings (and any other file besides its pictures), each one
- *  opened. */
 function SceneCode({ c, s }: { c: Chapter; s: Scene }) {
   const files = (s.files ?? []).filter((f) => !isImage(f))
   const [open, setOpen] = useState(files[0]?.path)
   const [text, setText] = useState<string>()
-  // the text being edited, and the text as it was loaded (a save is refused if the Director changed it meanwhile)
   const [draft, setDraft] = useState<string>()
-  // the editor opens afresh only on load, discard or save, never while typing
   const [version, setVersion] = useState(0)
   const { busy, error, run } = useAction()
   const file = files.find((f) => f.path === open)
   const rel = file ? `compositions/scene-${pad(s.n)}/${file.path}` : ""
   const url = file ? fileUrl(c.id, rel) : ""
-  // the scene's own code, its backgrounds and its sounds are editable; cues.json (the voice's) and backdrop.html
-  // (made from backgrounds.json) are the app's
   const editable = !!file && /^(scene\.(html|css|js)|backgrounds\.json|sounds\.json)$/.test(file.path)
   const load = () => {
     setText(undefined)
@@ -237,11 +220,9 @@ function SceneCode({ c, s }: { c: Chapter; s: Scene }) {
 
 type SceneTab = "source" | "plan" | "script" | "images" | "code" | "checks"
 
-/** One scene: its row, opening to its own player and its tabs. */
 function SceneRow({ c, s }: { c: Chapter; s: Scene }) {
   const [open, setOpen] = useState(false)
   const [state, tone] = sceneState(s)
-  // in the order the scene is made: its source, its plan, its script, its pictures, its build, its checks
   const all: [SceneTab, string, boolean][] = [
     ["source", "Source", !!s.content],
     ["plan", "Plan", true],
@@ -252,7 +233,6 @@ function SceneRow({ c, s }: { c: Chapter; s: Scene }) {
   ]
   const tabs = all.filter(([, , has]) => has).map(([k, label]) => [k, label] as [SceneTab, string])
   const [picked, pick] = useState<SceneTab>()
-  // it opens on its script once there is one, on its plan before
   const tab = picked && tabs.some(([k]) => k === picked) ? picked : s.script ? "script" : "plan"
   return (
     <div class={`scene-line ${open ? "open" : ""}`}>
@@ -309,7 +289,6 @@ function sectionState(c: Chapter, sec: Section, scenes: Scene[]): [string, strin
   return ["Planned", "muted"]
 }
 
-/** Waiting for the owner, approved, or changes asked: the Director's words, and the owner's buttons. */
 export function Decide({ c, stop }: { c: Chapter; stop: string }) {
   const s = c.stops[stop]
   const { busy, error, run } = useAction()
@@ -355,8 +334,6 @@ export function Decide({ c, stop }: { c: Chapter; stop: string }) {
   )
 }
 
-/** A note to the Director, at a moment of the section: the moment fills itself in, the whole message is shown,
- *  and it goes to the agent open in the Director (or waits for one). */
 function TellDirector({ c, sec, watched }: { c: Chapter; sec: Section; watched: RefObject<Watched> }) {
   const [text, setText] = useState("")
   const [timed, setTimed] = useState(true)
@@ -364,7 +341,6 @@ function TellDirector({ c, sec, watched }: { c: Chapter; sec: Section; watched: 
   const [m, setM] = useState<{ before: string; after: string; where: { at?: number; scene?: number; sceneTitle?: string; sceneAt?: number; cue?: string; words?: string } }>()
   const [sent, setSent] = useState<string>()
   const { busy, error, run } = useAction()
-  // the moment follows the player: where it is paused, or as it plays (once a second)
   useEffect(() => {
     const w = watched.current
     if (!w) return
@@ -517,14 +493,11 @@ function SectionCard({ c, sec, open: first }: { c: Chapter; sec: Section; open: 
   )
 }
 
-/** The chapter's thumbnail (6 Dec, the owner: "made by the chapter director for every chapter ... a place for it in the
- *  production tab, at the end of all the sections"): made by the Director when every section is with the owner, seen
- *  full size, as small as in a list beside its name, and beside the course's other thumbnails, then approved here. */
 function ThumbnailCard({ c }: { c: Chapter }) {
   const t = c.thumbnail
   const stop = c.stops.thumbnail
   const { data: rows } = useLive<ChapterRow[]>("/api/chapters", 30000)
-  const others = (rows ?? []).filter((r) => r.courseId === c.id.split("/")[1] && r.id !== c.id && r.thumbnail && r.kind !== "promo")
+  const others = (rows ?? []).filter((r) => r.courseId === c.id.split("/")[1] && r.id !== c.id && r.thumbnail && !r.kind)
   const [open, setOpen] = useState(!!t && stop?.state !== "approved")
   const [words, setWords] = useState("")
   const { busy, error, run } = useAction()
@@ -601,12 +574,9 @@ function ThumbnailCard({ c }: { c: Chapter }) {
   )
 }
 
-/** The voices, while they are made and when some did not work: how far, and the failed ones spoken again. */
 function VoiceBar({ c }: { c: Chapter }) {
   const v = c.voicing
   const { busy, error, run } = useAction()
-  // scenes spoken before in another voice (the course's voice changed since), with their scripts approved; and those
-  // whose script changed since they were spoken
   const rewritten = c.rewritten ?? []
   const stale = (c.respeak ?? []).filter((n) => !rewritten.includes(n))
   if (!v?.running && rewritten.length && !v?.failed.length)
@@ -638,7 +608,6 @@ function VoiceBar({ c }: { c: Chapter }) {
       </div>
     )
   if (!v || (!v.running && !v.failed.length)) return null
-  // counted over the chapter, not over this run (which starts from 0 each time the app opens)
   const total = c.scenes.filter((s) => s.script).length
   const spokenNow = c.scenes.filter((s) => s.seconds && !(c.respeak ?? []).includes(s.n) && !rewritten.includes(s.n)).length
   return (
@@ -660,8 +629,6 @@ function VoiceBar({ c }: { c: Chapter }) {
   )
 }
 
-/** A clean board (the owner, 21 Nov): the chapter's past work cleared; its files,
- *  their text and its finished films kept. */
 function StartOver({ c }: { c: Chapter }) {
   const { busy, error, run } = useAction()
   const go = () =>

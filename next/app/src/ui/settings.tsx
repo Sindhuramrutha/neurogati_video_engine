@@ -1,5 +1,3 @@
-// Settings, under the gear: what belongs to the app, not to a course: your keys, and how to connect your own agent
-// as a chapter's Director.
 import { useState } from "preact/hooks"
 import { MdEditor } from "./editor.tsx"
 import { Band, Icon, Notice, post, Seg, useAction, useLive } from "./kit.tsx"
@@ -11,7 +9,6 @@ interface Key {
   kinds: string[]
   needsKey: boolean
   set: string | null
-  /** the fallback keys, masked, in the order they are tried */
   fallbacks?: string[]
   help?: { url?: string; steps?: string[]; join?: string; check?: string; fields?: { label: string; placeholder?: string; pattern?: string; wrong?: string }[] }
 }
@@ -34,28 +31,22 @@ interface Agent {
   key: string | null
 }
 
-/** The kinds of work a key is for, in the order the Keys page shows them. */
 const groups: { kind: string; title: string; about: string }[] = [
   { kind: "voices", title: "Voice", about: "The narration. Kokoro, Chatterbox and Indic Parler run on this computer with no key; these speak in the cloud." },
   { kind: "images", title: "Images", about: "Pictures made for ideas that have no real picture. Pollinations is free; these are paid per image." },
   { kind: "pictures", title: "Picture archives", about: "Real pictures from archives, museums and photo libraries. Most need no key; these take a free one." },
 ]
 
-/** One service's key: set (masked), replaced or removed; how to get it (30 Nov); a key made of parts typed part by part,
- *  each checked before it is saved. */
 function KeyRow({ k, also }: { k: Key; also: string[] }) {
   const fields = k.help?.fields ?? []
   const [typed, setTyped] = useState("")
   const [parts, setParts] = useState<string[]>(fields.map(() => ""))
   const { busy, error, run } = useAction()
-  // typing a fallback key (30 Nov, the owner: "an option to add more ... as a fallback, for all the others also")
   const [adding, setAdding] = useState(false)
   const fallbacks = k.fallbacks ?? []
-  // what is wrong with a part, said as it is typed (the server checks again on save)
   const wrong = fields.map((f, i) => (parts[i]?.trim() && f.pattern && !new RegExp(f.pattern).test(parts[i]!.trim()) ? (f.wrong ?? `the ${f.label} does not look right`) : ""))
   const value = fields.length ? parts.map((p) => p.trim()).join(k.help?.join ?? ":") : typed.trim()
   const ready = fields.length ? parts.every((p) => p.trim()) && wrong.every((w) => !w) : !!typed.trim()
-  // a whole key that does not look like this service's (a warning: services change their formats)
   const odd = !fields.length && typed.trim() && k.help?.check && !new RegExp(k.help.check).test(typed.trim())
   const save = () => run("Saving…", async () => (await post("/api/keys", { service: k.id, key: value, slot: adding ? "new" : 0 }), setTyped(""), setParts(fields.map(() => "")), setAdding(false)))
   return (
@@ -133,7 +124,6 @@ function KeyRow({ k, also }: { k: Key; also: string[] }) {
   )
 }
 
-/** Your keys, by what they are for; each service's key is set once, where it is first used. */
 function Keys() {
   const { data, error: failed } = useLive<Key[]>("/api/keys", 30000)
   if (failed) return <Notice tone="bad">{failed}</Notice>
@@ -152,7 +142,6 @@ function Keys() {
             <p class="muted small">{g.about}</p>
             <div class="rows">
               {here.map((k) => {
-                // a service used for several kinds of work has one key, set where it is first shown
                 if (shown.has(k.id))
                   return (
                     <div class="key-row key-elsewhere">
@@ -186,7 +175,6 @@ interface Skill {
 }
 
 
-/** The app's skills: the craft the Director reads before each kind of work, the same for every course. */
 function Skills() {
   const { data, error: failed } = useLive<Skill[]>("/api/skills", 60000)
   const [open, setOpen] = useState<string>()
@@ -215,7 +203,6 @@ function Skills() {
           ))}
         </div>
         <div class="card skill-view">
-          {/* the skill's file as it is: its raw Markdown, and an Edit button (the owner, 21 Nov: "just the real md") */}
           {draft === undefined ? (
             <>
               <div class="skill-head">
@@ -248,7 +235,6 @@ function Skills() {
   )
 }
 
-/** One agent: on this machine or not, signed in or not, how to sign in, and an API key where it takes one. */
 function AgentCard({ a, again }: { a: Agent; again: () => void }) {
   const [typed, setTyped] = useState("")
   const { busy, error, run } = useAction()
@@ -295,7 +281,6 @@ function AgentCard({ a, again }: { a: Agent; again: () => void }) {
   )
 }
 
-/** The agents that can be a Director: which this machine has, which are signed in, and how to set each up. */
 function Agents({ chapter, d }: { chapter: string; d?: Director }) {
   const [round, setRound] = useState(0)
   const { data, error } = useLive<Agent[]>(`/api/agents?round=${round}`, 30000)
@@ -337,8 +322,6 @@ function Agents({ chapter, d }: { chapter: string; d?: Director }) {
 
 type Tab = "skills" | "keys" | "agents" | "problems"
 
-/** What the Directors reported wrong with the app itself (30 Nov: kept in a file nobody saw). Newest first; each is taken
- *  off once it is mended. */
 function Problems() {
   const { data } = useLive<{ id: string; at: string; chapter: string; text: string }[]>("/api/problems", 15000)
   const { busy, error, run } = useAction()
@@ -365,7 +348,6 @@ function Problems() {
   )
 }
 
-/** Which version this is, and the Update button when a newer release is out (30 Nov). */
 function VersionLine() {
   const { data: v } = useLive<{ version: string; branch: string; commit: string; latest?: string; newer: boolean }>("/api/version", 3600000)
   const { busy, error, run } = useAction()
@@ -395,7 +377,6 @@ function VersionLine() {
   )
 }
 
-/** The app's own settings: your keys, and how to connect your own agent as a Director. */
 export function SettingsPage({ chapter }: { chapter: string }) {
   const [tab, setTab] = useState<Tab>("skills")
   const { data: d } = useLive<Director>(chapter ? `/api/connect?id=${encodeURIComponent(chapter)}` : undefined, 60000)

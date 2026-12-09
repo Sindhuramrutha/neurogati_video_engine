@@ -1,4 +1,3 @@
-// Where the voice finds the project's own things.
 "use strict";
 const path = require("node:path");
 

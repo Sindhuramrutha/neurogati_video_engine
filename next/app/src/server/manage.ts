@@ -1,5 +1,3 @@
-// A chapter's files after it is made, and renaming and deleting a chapter or a course (24 Nov: none of it could be done
-// from the app). Deleting is for good (the owner's rule: no bin).
 import fs from "node:fs"
 import path from "node:path"
 import { makeSource, readSettings, takeInputs, writeSettings } from "../../../engine/src/source.ts"
@@ -10,14 +8,12 @@ import { previews, renderState } from "./video.ts"
 import { voicingState } from "./voicing.ts"
 import { saveText } from "../../../engine/src/safe.ts"
 
-/** Refused while something is being made from the chapter, or an agent works in it. */
 async function still(chapter: string) {
   if (voicingState(chapter)?.running) throw new Error("the voice is being made for this chapter: wait until it is done")
   if (renderState(chapter)?.running) throw new Error("this chapter's video is being rendered: wait until it is done")
   if (Object.values(previews(chapter)).some((p) => p.state === "making")) throw new Error("a section's video is being made for this chapter: wait until it is done")
 }
 
-/** More files for a chapter: kept beside the others, and everything read again. */
 export async function addFiles(chapter: string, files: string[]) {
   if (!files.length) throw new Error("choose a file")
   const s = readSettings(chapter)
@@ -27,7 +23,6 @@ export async function addFiles(chapter: string, files: string[]) {
   return makeSource(chapter)
 }
 
-/** A file taken out of a chapter, and the rest read again. */
 export async function removeFile(chapter: string, input: string) {
   const s = readSettings(chapter)
   if (!s.inputs.includes(input)) throw new Error(`no such file in this chapter: ${input}`)
@@ -41,15 +36,15 @@ export async function removeFile(chapter: string, input: string) {
 export function renameChapter(chapter: string, title: string) {
   if (!title.trim()) throw new Error("a chapter needs a name")
   writeSettings(chapter, { ...readSettings(chapter), title: title.trim() })
-  prepareDirector(chapter) // its brief says its name
-  settleThumbnail(chapter) // and its thumbnail's file is named after it
+  prepareDirector(chapter)
+  settleThumbnail(chapter)
   return { title: title.trim() }
 }
 
 export async function deleteChapter(chapter: string) {
   await still(chapter)
   if (agentState(chapter).name) await closeAgent(chapter)
-  dropTerminal(chapter) // its shell stands in the folder
+  dropTerminal(chapter)
   await new Promise((r) => setTimeout(r, 1200))
   fs.rmSync(chapter, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 })
   return { deleted: path.basename(chapter) }
@@ -62,7 +57,6 @@ export function renameCourse(course: string, title: string) {
   return { title: title.trim() }
 }
 
-/** A course; with `all`, its chapters too (the owner typed DELETE). Refused, before anything goes, while one is being made. */
 export async function deleteCourse(course: string, all = false) {
   const left = fs.readdirSync(course).filter((d) => fs.existsSync(path.join(course, d, "chapter.json")))
   if (left.length && !all) throw new Error(`delete its ${left.length} chapter${left.length === 1 ? "" : "s"} first`)

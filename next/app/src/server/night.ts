@@ -1,6 +1,3 @@
-// The film drawn ahead (25 Nov): the final pictures of the sections the owner has approved are drawn at night, while nobody uses
-// the computer, so the whole video is joined in minutes when the chapter is done. Nothing is drawn by day. A section changed
-// afterwards has only its changed scenes drawn again. Settings: next/config/render.json.
 import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
@@ -19,7 +16,6 @@ interface Night {
 }
 const settings = () => (JSON.parse(fs.readFileSync(path.join(repo, "next", "config", "render.json"), "utf8")) as { night: Night }).night
 
-/** The computer is free: it is night, it is plugged in, and nobody has touched it for a while (known in the desktop app only). */
 function free(n: Night) {
   const hour = new Date().getHours()
   if (!n.on || !(n.from > n.to ? hour >= n.from || hour < n.to : hour >= n.from && hour < n.to)) return false
@@ -47,7 +43,6 @@ async function look() {
         if (stops[`section-${s.n}`]?.state !== "approved") continue
         const scenes = s.scenes.map((x) => x.n)
         if (drawnAhead(chapter, scenes)) continue
-        // between scenes: still free?
         const drawn = await drawAhead(chapter, scenes, () => free(settings()))
         if (drawn) console.log(`drawn ahead for the film: ${c.id} section ${s.n}, ${drawn} scene(s)`)
         if (!free(settings())) return

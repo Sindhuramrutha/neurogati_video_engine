@@ -1,5 +1,3 @@
-# The project's own environment on macOS and Linux (Windows: env.ps1). Sourced by install.sh and start.sh: the project's own
-# programs first, every cache and download inside .rt/, nothing phones home.
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RT="$REPO/.rt"
 NEXT="$REPO/next"

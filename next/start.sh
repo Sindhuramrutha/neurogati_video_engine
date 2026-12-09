@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Opens the Explainer on macOS and Linux (Windows: start.ps1).
-#   ./next/start.sh              opens the app (a second start brings the open window to the front)
-#   ./next/start.sh --stop       closes the app, with its renders, voices and terminals (they go on at its next start)
-#   ./next/start.sh --restart
-# The app is rebuilt first when its code changed since the last build. Its log: .rt/logs/explainer.log.
 set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/tools/env.sh"
 PORT=20130

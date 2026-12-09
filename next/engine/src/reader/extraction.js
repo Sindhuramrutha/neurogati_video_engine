@@ -1,7 +1,3 @@
-// The engine's reader (src/source.ts uses it): structured content out of a document -- PPTX, DOCX, PDF, Markdown,
-// text. Structural, not summarised: headings stay headings, tables stay tables, every block carries the heading path
-// and slide it came from. No model is called -- this is parsing. Moved here from the old app (app/core/extraction,
-// 20 Nov), without its slide-design capture and handwriting OCR, which the pipeline does not use.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -17,9 +13,6 @@ const MOST_ASSET_BYTES = 512 * 1024 * 1024;
 
 class SourceUnreadable extends Error {}
 
-// --- where pictures are stored ------------------------------------------------------------
-
-/** Content-addressed, so a logo on forty slides is stored once (AssetSink). */
 class AssetSink {
   constructor(directory, relativeTo) {
     Object.assign(this, { directory, relativeTo, written: new Map(), bytesWritten: 0, skippedForSize: 0 });
@@ -48,9 +41,6 @@ class AssetSink {
   }
 }
 
-// --- Word documents -----------------------------------------------------------------------
-
-/** Fonts that mean code (27 Nov: a tutorial's programs came out one paragraph a line, as prose). */
 const MONO = /consolas|courier|mono|monospace|w+ mono|menlo|monaco|cascadia|source code|fira code|jetbrains|inconsolata|lucida console|hack\b/i;
 const runIsCode = (r, codeStyle) => {
   const pr = child(r, "w", "rPr");
@@ -60,16 +50,12 @@ const runIsCode = (r, codeStyle) => {
   return MONO.test(face) || (style ? codeStyle(style) : false);
 };
 
-/** A Word paragraph's text: runs (in hyperlinks too), tabs, breaks; an equation as LaTeX between $ signs ($$ when it
- *  stands alone); a run in a code font between backticks. `seen` counts the characters in code and in other runs, so
- *  a paragraph wholly in code becomes part of a code block. */
 function wordParagraphText(p, codeStyle = () => false, seen = { code: 0, other: 0 }) {
   let text = "";
   let inCode = false;
   const close = () => { if (inCode) { text += "`"; inCode = false; } };
   const walk = el => {
     for (const n of children(el)) {
-      // an equation (Office Math), as LaTeX
       if (n.namespaceURI === NS.m && (n.localName === "oMath" || n.localName === "oMathPara")) {
         close();
         const tex = latexTrim(mathLatex(n));
@@ -98,11 +84,8 @@ function wordParagraphText(p, codeStyle = () => false, seen = { code: 0, other: 
   close();
   return text;
 }
-/** The same paragraph's text exactly as written (for a line of code: no backticks, spaces kept). */
 const plainRuns = p => descendants(p, "w", "r").map(r => children(r, "w").map(c => c.localName === "t" ? c.textContent || "" : c.localName === "tab" ? "\t" : "").join("")).join("");
 
-/** The body's paragraphs and tables in order, through content controls (w:sdt: a cover page, a template's fields)
- *  and custom XML, which held them out of sight (21 Nov). */
 function bodyElements(el) {
   const out = [];
   for (const n of children(el, "w")) {
@@ -113,7 +96,6 @@ function bodyElements(el) {
   return out;
 }
 
-/** The text of a paragraph's text boxes, once each (a box is written twice: for new Word and as a fallback). */
 function textBoxTexts(p) {
   const seen = new Set();
   const out = [];
@@ -158,7 +140,6 @@ async function readDocx(file, assets) {
         asset_path: assets ? assets.store(blob, path.posix.extname(rel.target) || ".png") : "" }));
     }
   };
-  // styles that mean code: by name (Code, HTML Preformatted, Source...) or by a code font of their own
   const codeStyles = new Set();
   for (const s of styleDoc ? descendants(styleDoc.documentElement, "w", "style") : []) {
     const name = attr(child(s, "w", "name"), "val", "w") || "";
@@ -167,7 +148,6 @@ async function readDocx(file, assets) {
     if (/code|preformatted|verbatim|listing|source text/i.test(name) || MONO.test(face)) codeStyles.add(attr(s, "styleId", "w"));
   }
   const codeStyle = id => codeStyles.has(id);
-  // a program: its lines, kept together until the prose comes back (blank lines inside it kept)
   let code = [];
   const flushCode = () => {
     while (code.length && !code[code.length - 1].trim()) code.pop();
@@ -192,16 +172,14 @@ async function readDocx(file, assets) {
       }));
       const rendered = renderTable(rows);
       if (rendered) blocks.push(block("table", rendered, headingPath));
-      pictures(el, ""); // pictures inside the table's cells
+      pictures(el, "");
       continue;
     }
     if (el.localName !== "p") continue;
     let text = wordParagraphText(el, codeStyle).trim();
-    // an equation standing alone in its paragraph is a displayed one
     if (/^\$[^$]+\$$/.test(text)) text = `$${text}$`;
     const style = styleName(el).toLowerCase();
     pictures(el, text);
-    // text boxes anchored to this paragraph
     for (const t of textBoxTexts(el)) blocks.push(block("paragraph", t, headingPath));
     if (!text) continue;
     if (style.startsWith("heading")) {
@@ -212,7 +190,6 @@ async function readDocx(file, assets) {
     } else {
       const numbered = Boolean(child(child(el, "w", "pPr"), "w", "numPr"));
       const listed = style.startsWith("list") || numbered;
-      // in a list item an equation stays in its line (a displayed one sat apart from its bullet)
       if (listed) text = text.replace(/\s*\$\$([^$]+)\$\$\s*/g, (_, t) => ` $${t}$ `).trim();
       blocks.push(block(listed ? "list_item" : "paragraph", text, headingPath));
     }
@@ -221,9 +198,6 @@ async function readDocx(file, assets) {
   return blocks;
 }
 
-// --- PDFs and text ------------------------------------------------------------------------
-
-/** A picture's pixels as a PNG file (no library: the format is a zlib stream of rows behind a small header). */
 function png(width, height, rgba) {
   const zlib = require("node:zlib");
   const table = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
@@ -240,7 +214,6 @@ function png(width, height, rgba) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-/** A pdf.js image (1-bit grey, RGB or RGBA) as RGBA bytes. */
 function toRgba(img) {
   const { width, height, data, kind } = img;
   const out = new Uint8Array(width * height * 4);
@@ -256,8 +229,6 @@ function toRgba(img) {
   return out;
 }
 
-/** A PDF: each page's text, and its pictures (27 Nov: a PDF gave text only). Scanned pages (a picture and no text) come
- *  in as their picture. */
 async function readPdf(file, assets) {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await fs.promises.readFile(file)), useSystemFonts: false }).promise;
@@ -285,13 +256,11 @@ async function readPdf(file, assets) {
             if (found) resolve(found);
             else { const timer = setTimeout(() => resolve(null), 3000); page.objs.get(name, o => { clearTimeout(timer); resolve(o); }); }
           });
-          // a logo, a bullet or a rule is not a picture worth keeping
           if (!img || !img.data || img.width < 96 || img.height < 96) continue;
           const stored = assets.store(png(img.width, img.height, toRgba(img)), ".png");
           if (stored) pictures.push(stored);
         }
       } catch {
-        // a page whose pictures cannot be read keeps its text
       }
     }
     if (!text && !pictures.length) continue;
@@ -322,12 +291,8 @@ function readPlainText(file) {
   return blocks;
 }
 
-// --- Markdown (25 Nov: the team writes in it) ----------------------------------------------
-
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
 
-/** A Markdown picture's bytes and kind: inside the text (data:), beside the file (given with it), or on the web; null when
- *  it cannot be had. Never outside the file's own folder. */
 async function pictureOf(href, file) {
   try {
     const data = /^data:image\/([\w+]+);base64,(.*)$/s.exec(href);
@@ -340,24 +305,22 @@ async function pictureOf(href, file) {
     }
     const base = path.dirname(file);
     const named = decodeURIComponent(href.split(/[?#]/)[0]);
-    // its own place under the file's folder, or (files are given together, without their folders) by its name
     for (const tried of [path.resolve(base, named), path.join(base, path.basename(named.replace(/\\/g, "/"))), path.join(base, path.basename(named.replace(/\\/g, "/")).replace(/[^\w.\- ]/g, "_"))]) {
       if (tried.startsWith(path.resolve(base) + path.sep) && IMAGE.test(tried) && fs.existsSync(tried)) return { blob: fs.readFileSync(tried), suffix: path.extname(tried) };
     }
-  } catch { /* not to be had */ }
+  } catch {  }
   return null;
 }
 
 async function readMarkdown(file, assets) {
   const { Lexer } = await import("marked");
   const text = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")
-    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "")                                  // front matter
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "")
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_, p) => `![](${encodeURI(p.trim())})`)  // Obsidian's pictures ...
-    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2").replace(/\[\[([^\]]+)\]\]/g, "$1");      // ... and links
+    .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_, p) => `![](${encodeURI(p.trim())})`)
+    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2").replace(/\[\[([^\]]+)\]\]/g, "$1");
   const blocks = [];
   let headingPath = [];
-  /** A run of text as it is said: links and emphasis gone, pictures collected. */
   const plain = (tokens, found) => (tokens || []).map(t => {
     if (t.type === "image") { found.push(t); return ""; }
     if (t.type === "br") return "\n";
@@ -417,10 +380,8 @@ async function readMarkdown(file, assets) {
   return blocks;
 }
 
-/** A picture given by itself. */
 const readPicture = async (file, assets) => assets ? [block("figure", path.basename(file), [], { asset_path: assets.store(fs.readFileSync(file), path.extname(file)) })] : [];
 
-/** Files of the old kind, and what to do about them. */
 const OLD = { ".doc": "Word", ".ppt": "PowerPoint", ".rtf": "Word", ".odt": "Word", ".odp": "PowerPoint", ".key": "Keynote", ".pages": "Pages" };
 const NEW = { Word: ".docx", PowerPoint: ".pptx", Keynote: ".pptx", Pages: ".docx" };
 
@@ -428,7 +389,6 @@ const READERS = { ".docx": ["read_docx", readDocx], ".pptx": ["read_pptx", readP
   ".md": ["read_markdown", readMarkdown], ".markdown": ["read_markdown", readMarkdown], ".txt": ["read_plain_text", readPlainText],
   ".png": ["read_picture", readPicture], ".jpg": ["read_picture", readPicture], ".jpeg": ["read_picture", readPicture], ".webp": ["read_picture", readPicture], ".gif": ["read_picture", readPicture], ".svg": ["read_picture", readPicture] };
 
-/** One document, extracted with the options set (extract_document). */
 async function extractDocument(file, assets, { keepTables = true, keepFigures = true } = {}) {
   const suffix = path.extname(file).toLowerCase();
   const reader = READERS[suffix];
@@ -443,7 +403,6 @@ async function extractDocument(file, assets, { keepTables = true, keepFigures = 
     const opened = fs.openSync(file, "r");
     fs.readSync(opened, head, 0, 8, 0);
     fs.closeSync(opened);
-    // a Word or PowerPoint file locked with a password is wrapped in the old container
     if ((suffix === ".docx" || suffix === ".pptx") && head.toString("hex").startsWith("d0cf11e0")) {
       throw new SourceUnreadable(`${name}: it is locked with a password, or is an old file with a new name. Save an unlocked copy as ${suffix} and give that.`);
     }

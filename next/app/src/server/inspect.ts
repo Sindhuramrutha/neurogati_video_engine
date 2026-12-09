@@ -1,8 +1,3 @@
-// The Inspector (docs/HOW-FILMS-ARE-MADE.md, 24 Nov): code, no AI, that looks at every second of a section's check, and at
-// what its scenes are made of, before any person or agent judges it. It finds what can be measured: moments with nothing
-// on screen, pictures that stand still too long, black flashes, scenes that look alike, and one kind of movement or ground
-// over and over. Measured on chapters 1 to 5: 84% of backgrounds plain gradients, 63-91% of animations fades, nothing
-// moving in up to 65% of a chapter's seconds, and nobody had seen it.
 import { spawn } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
@@ -17,7 +12,6 @@ import { checkVideo } from "./video.ts"
 import { saveText } from "../../../engine/src/safe.ts"
 
 export interface Fault {
-  /** Where, in the section's video and in the scene (seconds). */
   scene: number
   at: number
   in: number
@@ -28,36 +22,26 @@ export interface Fault {
 export interface Inspection {
   section: number
   video: string
-  /** What is broken: a frame with nothing on it. */
   faults: Fault[]
-  /** What was measured and is no fault by itself (it stands still, it looks like another scene): kept apart from the faults
-   *  (30 Nov: "looks like scene 3" was filed among them) */
   notes?: Fault[]
-  /** Each scene measured: for the owner's page, where a section thinner than the ones before it shows at a glance
-   *  (26 Nov: chapter 10's late scenes had a third of the code and none of the pictures of its early ones, unseen). */
   scenes: { scene: number; seconds: number; empty: number; still: number; fades: number; gradients: number; pictures: number; sounds: number; movements?: number; lines?: number; alike?: { scene: number; by: number } }[]
 }
 
 const W = 160
 const H = 90
 const FPS = 1
-/** A run this long is a fault: nothing drawn, or nothing moving (the owner wants calm: a hold may be long, a dead one not). */
 const EMPTY_RUN = 2
 const STILL_RUN = 6
 const r1 = (n: number) => Math.round(n * 10) / 10
 
 interface Look {
-  /** Share of the picture with any drawn detail. */
   detail: number
   luma: number
-  /** How much changed since the frame before (0-255, the mean). */
   moved: number
 }
 
-/** Every frame of a video, small: what is drawn, how light, how much moved; and each scene's own look. */
 async function look(file: string, sceneAt: (t: number) => number) {
   const frames: Look[] = []
-  // a scene's look: its light and its drawn detail, in a 16 x 9 grid, and its colours
   const grids = new Map<number, { n: number; grid: Float64Array; hue: Float64Array }>()
   await new Promise<void>((resolve, reject) => {
     const p = track(
@@ -92,7 +76,6 @@ async function look(file: string, sceneAt: (t: number) => number) {
         const [R, G, B] = [b[k]!, b[k + 1]!, b[k + 2]!]
         const max = Math.max(R, G, B)
         const min = Math.min(R, G, B)
-        // 12 hues when there is colour, 12 steps of grey when there is not
         if (max - min > 24) {
           const h = max === R ? ((G - B) / (max - min) + 6) % 6 : max === G ? (B - R) / (max - min) + 2 : (R - G) / (max - min) + 4
           g.hue[Math.min(11, Math.floor(h * 2))]! += 1
@@ -117,7 +100,6 @@ async function look(file: string, sceneAt: (t: number) => number) {
   return { frames, grids }
 }
 
-/** The runs of frames where `on` holds, at least `seconds` long. */
 function runs(frames: Look[], on: (f: Look) => boolean, seconds: number) {
   const out: { from: number; to: number }[] = []
   for (let i = 0; i < frames.length; i++) {
@@ -139,19 +121,16 @@ const cosine = (a: Float64Array, b: Float64Array) => {
   }
   return aa && bb ? ab / Math.sqrt(aa * bb) : 0
 }
-/** How alike two scenes look, 0 to 1: where things are drawn, how light falls, the colours. */
 function alike(a: { grid: Float64Array; hue: Float64Array }, b: { grid: Float64Array; hue: Float64Array }) {
   return cosine(a.grid.subarray(0, 144), b.grid.subarray(0, 144)) * 0.4 + cosine(a.grid.subarray(144), b.grid.subarray(144)) * 0.15 + cosine(a.hue, b.hue) * 0.45
 }
 
-/** What a scene is made of: the share of its movements that are fades, its backgrounds, its pictures, its sounds. */
 export function makeOf(chapter: string, scene: number) {
   const folder = sceneFolder(chapter, scene)
   const read = (f: string) => (fs.existsSync(path.join(folder, f)) ? fs.readFileSync(path.join(folder, f), "utf8") : "")
   const code = read("scene.html") + read("scene.js")
   let [all, fades] = [0, 0]
   const FADE = (body: string) => /opacity/.test(body) && !/scale|rotat|clipPath|clip-path|strokeDash|attr\s*:|motionPath|filter|width|\bd\s*:|onUpdate|skew/.test(body)
-  // a scene's own short hands ("show", "hide"): each call is one movement of that kind
   for (const m of code.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*(?:\([^)]*\)|\w+)\s*=>\s*([^;]{0,400}\btl\.[^;]{0,300})/g)) {
     const calls = (code.match(new RegExp(`(?<![\\w.])${m[1]}\\(`, "g")) ?? []).length
     all += calls
@@ -178,7 +157,6 @@ export function makeOf(chapter: string, scene: number) {
 
 const file = (chapter: string, section: number) => path.join(chapter, ".director", "checks", `section-${section}.inspection.json`)
 
-/** The last inspection of a section, if it is of the video there is now. */
 export function readInspection(chapter: string, section: number): Inspection | undefined {
   try {
     const v = JSON.parse(fs.readFileSync(file(chapter, section), "utf8")) as Inspection
@@ -188,7 +166,6 @@ export function readInspection(chapter: string, section: number): Inspection | u
   }
 }
 
-/** Looks at a section's finished video, and at what its scenes are made of. */
 export async function inspect(chapter: string, section: number): Promise<Inspection> {
   const video = checkVideo(chapter, section)
   if (!fs.existsSync(video)) throw new Error(`section ${section} has not been checked yet: check_section first`)
@@ -242,8 +219,6 @@ export async function inspect(chapter: string, section: number): Promise<Inspect
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`
 
-/** What is broken, in words, for the Director: a frame with nothing on it. What stands still or looks like another scene
- *  is a measurement (the owner's page shows it), never an order: in a lecture both are meant (28 Nov). */
 export function inInspection(i: Inspection) {
   return i.faults.filter((f) => f.kind === "empty").map((f) => `- scene ${f.scene}, ${f.in} s in: ${f.says}`).join("\n")
 

@@ -1,6 +1,3 @@
-// Proves an install works, end to end, with the app open: the pages answer, every sample was read, a scene renders, the
-// voice speaks. Run by the install check on each system (.github/workflows/install.yml), and by anyone:
-//   node next/tools/check-app.mjs
 import { spawnSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"

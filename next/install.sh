@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Installs the Explainer app on this Mac or Linux machine, from a fresh clone or over an existing install.
-#   ./next/install.sh            everything the app needs, then a shortcut
-#   ./next/install.sh --check    only says what is installed and what is missing; changes nothing
-# Everything goes into the project's own .rt/ (and its caches into .rt/cache/): nothing is installed on the system. Delete
-# .rt/ and the app is gone. Each step is skipped when its part is already there, so running it again is quick and safe.
-# Versions are pinned and every download is checked against its published (or pinned) checksum.
 set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/tools/env.sh"
 
@@ -35,7 +29,6 @@ FREE=$(df -Pk "$REPO" | awk 'NR==2{print int($4/1048576)}')
 [ "$FREE" -ge 12 ] || fail "this disk has $FREE GB free; the install needs about 12 GB (the libraries, the renderer, Chrome, the voice models)."
 say "$(uname -sm), $FREE GB free."
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
-# get <url> <name> <published checksums url, or the checksum itself>
 get() {
   say "downloading $2"
   curl -fL --retry 3 -sS -o "$RT/downloads/$2" "$1" || fail "could not download $2"
@@ -86,7 +79,6 @@ if has_voice; then say "already installed"; else (cd "$NEXT/voice" && npm ci --i
 step "HyperFrames (the renderer; a few minutes)"
 if has_hf; then say "already installed"; else
   if [ ! -f "$NEXT/vendor/hyperframes/package.json" ]; then
-    # from its public home, exactly the version our copy is (checked: the same files); its large test media are left out
     mkdir -p "$NEXT/vendor/hyperframes" && cd "$NEXT/vendor/hyperframes" && git init -q
     GIT_LFS_SKIP_SMUDGE=1 git fetch -q --depth 1 https://github.com/heygen-com/hyperframes.git "$HYPERFRAMES" || fail "fetching HyperFrames failed. Check the connection and run the install again."
     [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$HYPERFRAMES_TREE" ] || fail "HyperFrames is not the version expected."

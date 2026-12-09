@@ -1,5 +1,3 @@
-// What every reader makes of a source: blocks -- a heading, a paragraph, a list item, a table, a figure -- each
-// with the heading path it sits under.
 "use strict";
 const crypto = require("node:crypto");
 
@@ -12,8 +10,6 @@ const block = (kind, text, headingPath, extra = {}) => ({
   asset_path: "", asset_origin: "source", slide_number: 0, transcribed: false, ...extra,
 });
 
-/** A table as a Markdown table (its first row the header), so its shape survives into the markdown a model reads and
- *  the Files page draws it as a table (27 Nov: bare "a | b" rows ran together into one line on the page). */
 const renderTable = rows => {
   const cell = c => c.trim().replace(/\s*\n\s*/g, "<br>").replace(/\|/g, "\\|") || " ";
   const kept = rows.filter(row => row.some(c => c.trim()));

@@ -1,7 +1,3 @@
-// Real pictures from free archives and museums (plan item 27), for the Director: searched, shown to it
-// small, kept full-size in a scene's assets/ with their credit. Only free licences: public domain, CC0, CC BY,
-// CC BY-SA (no NC, no ND), and the free-to-use licences of Pexels and Pixabay. Sources and keys: next/config/media.json, keys.ts. Ported from the old app
-// (app/core/scenes/picture-search.js); the agent itself looks and chooses.
 import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
@@ -16,10 +12,8 @@ export interface Candidate {
   author: string
   licence: string
   page: string
-  /** Small first, then larger: the first that downloads is used. */
   thumb: string
   full: string
-  /** A vector drawing (SVG): kept as it is, so its parts can be coloured, taken apart and animated. */
   vector?: boolean
 }
 
@@ -80,10 +74,8 @@ const wikimediaOf = (kind: "bitmap" | "drawing"): Search => async (q, most) => {
   return out
 }
 const wikimedia = wikimediaOf("bitmap")
-/** Wikimedia's vector drawings: labelled lobes, synapses, circuits, maps. */
 const wikimediaVector = wikimediaOf("drawing")
 
-/** Bioicons: 2,829 science drawings in vector (Servier's among them), each with its own free licence. */
 let bioiconsList: Promise<{ name: string; category: string; license: string; author: string }[]> | undefined
 const bioicons: Search = async (q, most) => {
   bioiconsList ??= getJson<{ name: string; category: string; license: string; author: string }[]>("https://bioicons.com/icons/icons.json").catch((e: Error) => {
@@ -103,7 +95,6 @@ const bioicons: Search = async (q, most) => {
     })
 }
 
-/** Iconify: over 200,000 small marks in about 200 sets; only sets under a free licence. */
 const iconify: Search = async (q, most) => {
   const found = await getJson<{ icons?: string[]; collections?: Record<string, { name?: string; author?: { name?: string }; license?: { title?: string; spdx?: string; url?: string } }> }>("https://api.iconify.design/search", { query: q.split(/\s+/).slice(0, 2).join(" "), limit: 48 })
   const seen = new Set<string>()
@@ -112,7 +103,7 @@ const iconify: Search = async (q, most) => {
     const [set = "", name = ""] = icon.split(":")
     const c = found.collections?.[set]
     if (!c?.license?.spdx || /NC|ND|GPL/i.test(c.license.spdx) || seen.has(set)) continue
-    seen.add(set) // one drawing of each set, to choose the set by its style
+    seen.add(set)
     const url = `https://api.iconify.design/${set}/${name}.svg?height=512`
     out.push({ id: idOf(url), source: `${c.name ?? set} (Iconify)`, title: name.replace(/-/g, " "), author: c.author?.name ?? "", licence: c.license.title ?? c.license.spdx, page: `https://icon-sets.iconify.design/${set}/${name}/`, thumb: url, full: url, vector: true })
     if (out.length >= most) break
@@ -120,7 +111,6 @@ const iconify: Search = async (q, most) => {
   return out
 }
 
-/** PhyloPic: silhouettes of living things, by name. */
 const phylopic: Search = async (q, most) => {
   const { build } = await getJson<{ build: number }>("https://api.phylopic.org/")
   const name = q.toLowerCase().replace(/[^a-z ]/g, "").trim()
@@ -132,13 +122,11 @@ const phylopic: Search = async (q, most) => {
   }).slice(0, most)
 }
 
-/** SMK, Denmark's national gallery: prints, anatomy lessons, portraits, in the public domain. */
 const smk: Search = async (q, most) => {
   const data = await getJson<{ items?: { id: string; object_number?: string; titles?: { title?: string }[]; artist?: string[]; image_native?: string; image_thumbnail?: string; frontend_url?: string }[] }>("https://api.smk.dk/api/v1/art/search/", { keys: q, filters: "[has_image:true],[public_domain:true]", offset: 0, rows: most })
   return (data.items ?? []).filter((i) => i.image_native).map((i) => ({ id: idOf(`smk-${i.id}`), source: "SMK, Denmark", title: plain(i.titles?.[0]?.title), author: plain(i.artist?.[0], 120), licence: "CC0", page: i.frontend_url ?? "https://open.smk.dk", thumb: i.image_thumbnail ?? i.image_native!, full: i.image_native! }))
 }
 
-/** iNaturalist: photographs of living things, only CC0 and CC BY. */
 const inaturalist: Search = async (q, most) => {
   const data = await getJson<{ results?: { uri?: string; taxon?: { name?: string; preferred_common_name?: string }; photos?: { id: number; url?: string; license_code?: string; attribution?: string }[] }[] }>("https://api.inaturalist.org/v1/observations", { q, photo_license: "cc0,cc-by", quality_grade: "research", order_by: "votes", per_page: most })
   return (data.results ?? []).flatMap((r) => {
@@ -185,7 +173,6 @@ const servier: Search = async (q, most) => {
       if (image)
         out.push({ id: idOf(hit.url), source: "Servier Medical Art", title: plain(hit.title), author: "Servier Medical Art", licence: "CC BY 4.0", page: hit.url, thumb: image, full: image })
     } catch {
-      /* a page that does not answer is skipped */
     }
   }
   return out
@@ -264,14 +251,10 @@ const smithsonian: Search = async (q, most) => {
   return out
 }
 
-/* ---- more archives (the owner, 21 Nov: "more like this") ---------------------------------------- */
-
-/** The Art Institute of Chicago: its public-domain works (CC0), through its IIIF images. No key. */
 const aic: Search = async (q, most) => {
   const data = await getJson<{ data?: { id: number; title?: string; artist_display?: string; image_id?: string; is_public_domain?: boolean }[] }>(
     "https://api.artic.edu/api/v1/artworks/search",
     { q, "query[term][is_public_domain]": "true", fields: "id,title,artist_display,image_id,is_public_domain", limit: most * 2 },
-    // its firewall turns away a request without its own header (21 Nov: 403)
     { headers: { "AIC-User-Agent": "ExplainerApp (open-source educational video tool)" } },
   )
   return (data.data ?? [])
@@ -289,7 +272,6 @@ const aic: Search = async (q, most) => {
     }))
 }
 
-/** The Cleveland Museum of Art's open access (CC0). No key. */
 const cleveland: Search = async (q, most) => {
   const data = await getJson<{ data?: { id: number; title?: string; creation_date?: string; url?: string; share_license_status?: string; creators?: { description?: string }[]; images?: { web?: { url?: string }; print?: { url?: string } } }[] }>(
     "https://openaccess-api.clevelandart.org/api/artworks/",
@@ -309,7 +291,6 @@ const cleveland: Search = async (q, most) => {
     }))
 }
 
-/** Europeana: Europe's museums, libraries and archives; only openly licensed items (reusability "open"). Free key. */
 const europeana: Search = async (q, most) => {
   const k = key("europeana")
   if (!k) return []
@@ -345,7 +326,6 @@ const europeana: Search = async (q, most) => {
   return out
 }
 
-/** Pexels: modern photographs, free to use under the Pexels License (no attribution needed; credited anyway). Free key. */
 const pexels: Search = async (q, most) => {
   const k = key("pexels")
   if (!k) return []
@@ -361,7 +341,6 @@ const pexels: Search = async (q, most) => {
   )
 }
 
-/** Pixabay: photographs and illustrations under the Pixabay Content License (free to use). Free key. */
 const pixabay: Search = async (q, most) => {
   const k = key("pixabay")
   if (!k) return []
@@ -378,19 +357,16 @@ const pixabay: Search = async (q, most) => {
 
 const searches: Record<string, Search> = { bioicons, "wikimedia-vector": wikimediaVector, iconify, phylopic, smk, inaturalist, openverse, wikimedia, wellcome, servier, nasa, met, aic, cleveland, smithsonian, europeana, pexels, pixabay }
 
-/** The sources the agents may search now (keyed ones only with their key). */
 export const pictureSources = () => media().pictures.filter((s) => !s.key || key(s.id)).map((s) => s.id)
 
 const candidatesFile = (chapter: string) => path.join(workFolder(chapter), "candidates.json")
 
-/** Searches the sources side by side, downloads each candidate's small picture; returns them with their files. */
 export async function findPictures(chapter: string, subject: string, sources: string[] | undefined, count: number) {
   const use = (sources?.length ? sources : pictureSources()).filter((s) => s in searches)
   const per = Math.max(2, Math.ceil(count / Math.max(1, use.length)) + 1)
   const results = await Promise.all(use.map((s) => withKeys(s, () => searches[s]!(subject, per)).catch((e: Error) => ({ error: `${s}: ${e.message.slice(0, 120)}` }))))
   const errors = results.flatMap((r) => ("error" in r ? [r.error] : []))
   const all = results.flatMap((r) => ("error" in r ? [] : r))
-  // take turns between the sources, so one archive does not fill the list
   const mixed: Candidate[] = []
   for (let i = 0; mixed.length < count && i < per; i++) for (const r of results) if (!("error" in r) && r[i] && mixed.length < count) mixed.push(r[i]!)
   const dir = workFolder(chapter, "candidates")
@@ -399,13 +375,11 @@ export async function findPictures(chapter: string, subject: string, sources: st
     try {
       const raw = path.join(dir, `${c.id}.raw`)
       const data = Buffer.from(await (await get(c.thumb)).arrayBuffer())
-      // a drawing given only as SVG is drawn by Chrome, for the eyes
       if (/^\s*(<\?xml|<svg|<!DOCTYPE svg|<!--)/i.test(data.subarray(0, 200).toString("utf8"))) await drawSvg(data.toString("utf8"), raw)
       else fs.writeFileSync(raw, data)
       shown.push({ candidate: c, file: await small(raw, path.join(dir, `${c.id}.jpg`), 480) })
       fs.rmSync(raw, { force: true })
     } catch {
-      /* a picture that will not download is not shown */
     }
   }
   const known = fs.existsSync(candidatesFile(chapter)) ? (JSON.parse(fs.readFileSync(candidatesFile(chapter), "utf8")) as Record<string, Candidate>) : {}
@@ -414,7 +388,6 @@ export async function findPictures(chapter: string, subject: string, sources: st
   return { shown, errors, found: all.length }
 }
 
-/** Keeps a candidate full-size in the scene's assets/, with its credit. */
 export async function keepPicture(chapter: string, candidateId: string, scene: number, name: string) {
   const known = fs.existsSync(candidatesFile(chapter)) ? (JSON.parse(fs.readFileSync(candidatesFile(chapter), "utf8")) as Record<string, Candidate>) : {}
   const c = known[candidateId]
@@ -436,7 +409,6 @@ export async function keepPicture(chapter: string, candidateId: string, scene: n
       ok = true
       break
     } catch {
-      /* try the smaller one */
     }
   }
   if (!ok) throw new Error(`the picture would not download from ${c.source}; choose another`)

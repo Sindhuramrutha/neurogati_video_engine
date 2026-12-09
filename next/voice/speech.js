@@ -1,18 +1,3 @@
-// Text to speech: declared providers, one contract. Every
-// caller uses `synthesiseNarration`; a provider is a declaration, offered with what it
-// needs and where its work happens, never hidden when it cannot run.
-//
-// The voices are all on this machine -- the narration never leaves it, and no key is
-// needed: Kokoro (fast and natural), Chatterbox (the most human) and Indic Parler-TTS (a
-// voice described in words; Indian English, Hindi, Telugu and more), all run in the app's
-// voices window on the GPU (voice-host.js). Their models are fetched once into .rt/m the
-// first time each is used. Every voice gives word timings -- Kokoro its own, exact; the
-// others heard back by the aligner -- because scenes are timed to the words.
-//
-// An older version also had Edge (Microsoft's voices over the network), Piper, Hugging Face
-// and paid services. Edge's service now refuses clients that do not reproduce its
-// browser's private token, and the others were never chosen; the three local engines
-// cover their accents and languages.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -21,31 +6,25 @@ const host = require("./voice-host");
 const files = require("./model-files");
 const kokoroText = require("./kokoro-text");
 
-const SAMPLE_RATE_HZ = 24000;                // every voice's audio is kept at this rate, mono
-const WORDS_PER_MINUTE_OF_NARRATION = 150;   // silence's length, and nothing else
+const SAMPLE_RATE_HZ = 24000;
+const WORDS_PER_MINUTE_OF_NARRATION = 150;
 
 class SpeechFailed extends Error {
   constructor(message, transient = null) { super(message); this.transient = transient; }
   get name() { return "SpeechFailed"; }
 }
 
-// ---- the models each voice needs ---------------------------------------------------------
-
-// Kokoro's English voices (the new app's voice setup offers them all: next/engine/src/voices.ts); each a small file
 const KOKORO_VOICES = ["af_heart", "af_bella", "af_nicole", "af_sarah", "af_sky", "af_nova", "af_river", "af_kore", "af_aoede", "af_alloy", "af_jessica",
   "am_michael", "am_fenrir", "am_puck", "am_adam", "am_echo", "am_eric", "am_liam", "am_onyx",
   "bf_emma", "bf_isabella", "bf_alice", "bf_lily", "bm_george", "bm_fable", "bm_lewis", "bm_daniel",
-  // the Hindi voices, saying English (kokoro-text reads it in English sounds): English with an Indian accent
   "hf_alpha", "hf_beta", "hm_omega", "hm_psi"];
 const MODEL_FILES = {
   kokoro: [["kokoro", "onnx-community/Kokoro-82M-v1.0-ONNX-timestamped", ["config.json", "tokenizer.json", "onnx/model.onnx", ...KOKORO_VOICES.map(v => `voices/${v}.bin`)]]],
-  // Chatterbox Turbo (MIT): its decoder distilled to one step; a teacher's reference voice from the first Chatterbox
   chatterbox: [["chatterbox", "ResembleAI/chatterbox-turbo-ONNX", ["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json",
     ...["embed_tokens_fp16", "speech_encoder_fp16", "language_model_fp16", "conditional_decoder", "conditional_decoder_q4f16"].flatMap(n => [`onnx/${n}.onnx`, `onnx/${n}.onnx_data`])]],
     ["chatterbox", "onnx-community/chatterbox-ONNX", ["default_voice.wav"]]],
   parler: [["parler", "naklitechie/indic-parler-tts-ONNX", ["config.json", "generation_config.json", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json", "NOTICE.md",
     ...["text_encoder", "decoder_model", "decoder_with_past_model"].flatMap(n => [`${n}_q4f16.onnx`, `${n}_q4f16.onnx.data`])]],
-    // the description is read by flan-T5, with flan-T5's own words (not the prompt's)
     ["parler-t5", "google/flan-t5-large", ["tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"]],
     ["dac", "onnx-community/dac_44khz-ONNX", ["config.json", "onnx/decoder_model.onnx"]]],
   aligner: [["whisper", "onnx-community/whisper-base_timestamped", ["config.json", "generation_config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json",
@@ -56,8 +35,6 @@ const isFetched = key => MODEL_FILES[key].every(([name, , list]) => files.isPres
 async function fetchModels(key, progress) {
   for (const [name, repo, list] of MODEL_FILES[key]) await files.ensure(name, repo, list, progress);
 }
-
-// ---- the providers ----------------------------------------------------------------------
 
 const PROVIDERS = [
   { key: "silent", label: "Silent (no voice)", compute: "none", size: "",
@@ -88,7 +65,6 @@ function describe(provider) {
     is_installed: true, is_available: !reason, unavailable_reason: reason, models_fetched: fetched };
 }
 
-/** Every provider with its live availability, for a page or an agent to choose from. */
 function describeVoiceProviders() {
   const providers = PROVIDERS.map(describe);
   const ready = providers.filter(p => p.is_available).map(p => p.key);
@@ -101,8 +77,6 @@ function resolveProvider(key) {
   return found;
 }
 
-// ---- word timings, kept beside the audio ---------------------------------------------------
-
 const wordTimingsPath = audio => `${audio}.words.json`;
 function saveWordTimings(audio, words) {
   if (words.length) fs.writeFileSync(wordTimingsPath(audio), JSON.stringify(words.map(w => ({ text: w.text, start_ms: w.start_ms, duration_ms: w.duration_ms }))));
@@ -114,7 +88,6 @@ function loadWordTimings(audio) {
   } catch { return []; }
 }
 
-/** Measured from the file, never estimated: audio is the clock. */
 async function measureAudioDurationMs(file) {
   const found = await tools.probe(file);
   if (!found.readable) throw new SpeechFailed(`Could not measure the duration of ${path.basename(file)}.`, false);
@@ -123,7 +96,6 @@ async function measureAudioDurationMs(file) {
 
 const estimateDurationMs = text => Math.floor((Math.max(1, text.split(/\s+/).filter(Boolean).length) / WORDS_PER_MINUTE_OF_NARRATION) * 60000);
 
-/** Raw float samples written as the file `target` names (.mp3 or .wav), at 24 kHz mono; `filters` on the way. */
 async function writeAudio(samples, rate, target, filters = []) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const codec = target.toLowerCase().endsWith(".mp3") ? ["-c:a", "libmp3lame", "-q:a", "2"] : ["-c:a", "pcm_s16le"];
@@ -141,13 +113,11 @@ function joined(parts, gapSamples = 0) {
   return out;
 }
 
-/** "name@-10%" -> [name, -0.10]: the pace a person chose, as a change of speed. */
 function voiceAndRate(voice, fallback) {
   const [name, rate = "+0%"] = String(voice || fallback).split("@");
   return [name || fallback, (parseFloat(rate) || 0) / 100];
 }
 
-/** A long run of text in pieces an engine speaks well, cut after a mark where it can be. */
 function pieces(text, most) {
   const found = [];
   let rest = text.trim();
@@ -161,8 +131,6 @@ function pieces(text, most) {
   if (rest) found.push(rest);
   return found;
 }
-
-// ---- the engines --------------------------------------------------------------------------
 
 async function speakKokoro(text, target, voice, progress) {
   await fetchModels("kokoro", progress);
@@ -182,7 +150,6 @@ async function speakKokoro(text, target, voice, progress) {
   return words;
 }
 
-/** Chatterbox's own tidying of what it is given (chatterbox.tts.punc_norm). */
 function chatterboxText(text) {
   let said = text.trim().replace(/\s+/g, " ");
   if (!said) return "";
@@ -192,13 +159,9 @@ function chatterboxText(text) {
   return said;
 }
 
-// A voice with no speed of its own is slowed to a teacher's pace (as Kokoro's 0.85), then the chosen pace.
-// Chatterbox speaks quickly by nature: at 0.92 and the "slower" pace it still ran 147 words a minute; a calm teacher is
-// nearer 130 (the owner, 17 Nov: "soft and slow paced")
 const TEACHING_TEMPO = { chatterbox: 0.85, parler: 1.0 };
 const atempo = (rate, engine) => { const tempo = (1 + rate) * (TEACHING_TEMPO[engine] || 1); return Math.abs(tempo - 1) < 0.005 ? [] : [`atempo=${tempo.toFixed(3)}`]; };
 
-/** Chatterbox's sound from its tokens: the flow-matching decoder, on the CPU natively (see voice-engine). */
 let decoder = null;
 async function chatterboxSound(answer) {
   const ort = require("onnxruntime-node");
@@ -227,7 +190,6 @@ async function speakChatterbox(text, target, voice, progress) {
   await writeAudio(joined(parts, 24000 * 0.15), 24000, target, atempo(rate, "chatterbox"));
 }
 
-/** How a Parler voice is asked for: its speaker, and a teacher's calm, clear delivery. */
 const parlerDescription = name => `${name} speaks calmly and warmly at a moderate, slightly slow pace, with clear and expressive delivery. `
   + "The recording is of very high quality, very close up, with no background noise.";
 
@@ -250,14 +212,9 @@ async function speakSilent(text, target) {
 
 const ENGINES = { silent: speakSilent, kokoro: speakKokoro, chatterbox: speakChatterbox, parler: speakParler };
 
-/** The language a voice speaks, for the aligner: Parler's Hindi and Telugu speakers, else English. */
 const PARLER_LANGUAGES = { Rohit: "hi", Divya: "hi", Aman: "hi", Rani: "hi", Prakash: "te", Lalitha: "te", Kiran: "te" };
 const languageOf = (provider, voice) => (provider === "parler" ? PARLER_LANGUAGES[voiceAndRate(voice, "Thoma")[0]] || "en" : "en");
 
-/**
- * Speak `text` into `target` (.mp3 or .wav): { audio_path, duration_ms, provider_key, voice,
- * words }. The duration is measured from the file. `progress` hears a model being fetched.
- */
 async function synthesiseNarration(text, target, providerKey = "silent", voice = "", progress = () => {}) {
   const provider = resolveProvider(providerKey);
   const reason = unavailableReason(provider);

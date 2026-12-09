@@ -1,21 +1,11 @@
-// What Kokoro is given, and how its answer is read back into words.
-// The text is normalised and turned into phonemes by espeak-ng, in its sentence -- "the", "of"
-// and "to" are reduced as a speaker reduces them -- then written in the alphabet Kokoro was
-// trained on (misaki's), then into the model's ids. The timestamped Kokoro reports how long it
-// held each id, so each written word's time is the sum over its own phonemes. espeak joins
-// words in a sentence ("of the" -> one phoneme word): the phoneme words are matched to the
-// written ones by their sounds, and joined words share their time by length.
-// Until 24 Nov a piece whose counts differed was phonemised word by word instead, each small
-// word then said as in a dictionary, with full stress ("It IS turning marks ON AY screen"): two
-// thirds of a chapter was spoken so, and the owner heard pressure on the wrong words.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
 const { folderOf } = require("./model-files");
 
-const TEACHING_SPEED = 0.85;                // a teacher's pace: calm, never rushing
-const MOST_PHONEMES = 500;                  // the model's context is 510 ids
-const GOOD_PHONEMES = 260;                  // a run longer than this is cut at a sentence's end: near its limit Kokoro hurries
+const TEACHING_SPEED = 0.85;
+const MOST_PHONEMES = 500;
+const GOOD_PHONEMES = 260;
 const PUNCTUATION = ';:,.!?¡¿—…"«»“”(){}[]';
 const PUNCTUATION_RUN = new RegExp(`(\\s*[${PUNCTUATION.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}]+\\s*)+`, "g");
 
@@ -24,8 +14,6 @@ const phonemize = async (text, language) => {
   phonemizer = phonemizer || (await import("phonemizer")).phonemize;
   return (await phonemizer(text, language)).join(" ");
 };
-
-// ---- normalising (kokoro-js, after the reference Kokoro's own) ----------------------------
 
 function sayYear(text) {
   if (text.includes(".")) return text;
@@ -62,9 +50,6 @@ function normalise(text) {
     .replace(/\d*\.\d+|\b\d{4}s?\b|(?<!:)\b(?:[1-9]|1[0-2]):[0-5]\d\b(?!:)/g, sayYear).replace(/(?<=\d),(?=\d)/g, "")
     .replace(/[$£]\d+(?:\.\d+)?(?: hundred| thousand| (?:[bm]|tr)illion)*\b|[$£]\d+\.\d\d?\b/gi, sayMoney).replace(/\d*\.\d+/g, sayDecimal)
     .replace(/(?<=\d)-(?=\d)/g, " to ").replace(/(?<=\d)S/g, " S").replace(/(?<=[BCDFGHJ-NP-TV-Z])'?s\b/g, "'S").replace(/(?<=X')S\b/g, "s")
-    // an initial inside a name ("Marian C. Diamond", "By V. Srinivasa"): its full stop is not a sentence's end; kept,
-    // Kokoro fell and paused there and began "Diamond of the University..." as a new sentence (1 Dec). Only after a
-    // capitalised word: "to point B. If" does end a sentence.
     .replace(/(?<=\b[A-Z][a-z]* )([A-Z])\.(?= [A-Z][a-z])/g, "$1")
     .replace(/(?:[A-Za-z]\.){2,} [a-z]/g, m => m.replace(/\./g, "-")).replace(/(?<=[A-Z])\.(?=[A-Z])/gi, "-").trim();
 }
@@ -76,7 +61,6 @@ function tidyPhonemes(text, american) {
   return said.trim();
 }
 
-/** The phonemes of `text`, punctuation kept where it was (it shapes the voice's breath). */
 async function phonemesOf(text, language) {
   const normal = normalise(text);
   const pieces = [];
@@ -91,8 +75,6 @@ async function phonemesOf(text, language) {
   return tidyPhonemes(said.join(""), language === "en-us");
 }
 
-/** espeak's sounds in the alphabet Kokoro was trained on (misaki's own table for espeak): a diphthong or an affricate is
- *  one letter there, length is not marked, and "a" is a plain schwa. */
 function asTrained(phonemes, american) {
   let p = phonemes.replace(/ʔˌ?n\u0329|ʔn/g, "tᵊn").replace(/ʔ/g, "t").replace(/aɪ/g, "I").replace(/aʊ/g, "W").replace(/dʒ/g, "ʤ")
     .replace(/eɪ/g, "A").replace(/tʃ/g, "ʧ").replace(/ɔɪ/g, "Y").replace(/ɚɹ?/g, "əɹ").replace(/ɐ/g, "ə").replace(/(\S)\u0329/g, "ᵊ$1");
@@ -100,8 +82,6 @@ function asTrained(phonemes, american) {
   else p = p.replace(/eə/g, "ɛː").replace(/iə/g, "ɪə").replace(/əʊ/g, "Q");
   return p.replace(/e/g, "A").replace(/o/g, "ɔ");
 }
-
-// ---- ids and words -----------------------------------------------------------------------
 
 let vocabulary = null;
 function vocab() {
@@ -112,10 +92,6 @@ function vocab() {
 const isWordGroup = group => /\p{L}/u.test(group);
 const groupsOf = phonemes => phonemes.split(/\s+/).filter(isWordGroup);
 
-/**
- * The ids for `phonemes` and, for each id, which phoneme word it belongs to (-1 for a
- * space or a mark between words). Characters the model has no id for are left out.
- */
 function idsOf(phonemes) {
   const table = vocab();
   const ids = [], owner = [];
@@ -124,9 +100,8 @@ function idsOf(phonemes) {
     if (/\s/.test(ch)) { inWord = false; } else if (!inWord) { inWord = true; group += 1; }
     if (!(ch in table)) continue;
     ids.push(table[ch]);
-    owner.push(/\s/.test(ch) || PUNCTUATION.includes(ch) ? -1 : group);   // a mark's pause is not its word's
+    owner.push(/\s/.test(ch) || PUNCTUATION.includes(ch) ? -1 : group);
   }
-  // groups with no letter (a lone dash) are not words: renumber the rest from 0
   const real = phonemes.split(/\s+/).filter(Boolean).map(isWordGroup);
   const renumber = [];
   let next = 0;
@@ -134,18 +109,11 @@ function idsOf(phonemes) {
   return { ids, owner: owner.map(g => (g < 0 ? -1 : renumber[g] ?? -1)) };
 }
 
-/**
- * The text as Kokoro will speak it: pieces of at most MOST_PHONEMES phonemes, each with
- * its ids and, for each written word, which phoneme words are its own.
- */
 async function prepare(text, voice) {
   const language = voice.startsWith("b") ? "en" : "en-us";
   const written = text.split(/\s+/).filter(Boolean);
   const pieces = [];
   let start = 0;
-  // A piece is a run of words that fits the model; it is cut after a mark where it can be.
-  // What counts is the ids the model is given (the piece as mapped: said word by word where espeak joined words, it
-  // runs longer than the sentence's phonemes): a piece over the limit failed with "invalid expand shape" (20 Nov).
   const shrink = end => {
     const marks = [];
     for (let i = start + 1; i < end; i++) if (/[,;:.!?—]$/.test(written[i - 1])) marks.push(i);
@@ -155,7 +123,6 @@ async function prepare(text, voice) {
   while (start < written.length) {
     let end = written.length;
     let phonemes = await phonemesOf(written.slice(start, end).join(" "), language);
-    // a long paragraph in runs of whole sentences
     while (phonemes.length > GOOD_PHONEMES) {
       let cut = end - 1;
       while (cut > start && !isEnd(cut)) cut--;
@@ -180,7 +147,6 @@ async function prepare(text, voice) {
 
 const bare = group => group.replace(/[^\p{L}]/gu, "").replace(/ː/g, "");
 
-/** How unlike two runs of sounds are, 0 the same. */
 function unlike(a, b) {
   const row = Array.from({ length: b.length + 1 }, (_, k) => k);
   for (let i = 1; i <= a.length; i++) {
@@ -195,11 +161,6 @@ function unlike(a, b) {
   return row[b.length];
 }
 
-/**
- * Which phoneme words (`groups`, as said in the sentence) are each written word's own. `alone` is each word's sounds said
- * on their own ("" for a word not said). One word may be several groups ("1921"), several words one group ("of the"):
- * then each has its share of it, by length. The cheapest match over the whole piece.
- */
 function matchWords(alone, groups) {
   const spoken = alone.map((a, i) => [a, i]).filter(([a]) => a);
   const W = spoken.length, G = groups.length;
@@ -245,7 +206,7 @@ async function mapped(words, phonemes, language) {
   const alone = each.map(p => groupsOf(p).map(bare).join(""));
   let said = phonemes;
   let match = matchWords(alone, groupsOf(phonemes).map(bare));
-  if (!match) {                              // never seen: the sentence said word by word, so that every word has a time
+  if (!match) {
     said = each.join(" ");
     let next = 0;
     match = { own: each.map(p => { const n = groupsOf(p).length; const own = Array.from({ length: n }, (_, k) => next + k); next += n; return own; }), share: each.map(() => [0, 1]) };
@@ -254,15 +215,11 @@ async function mapped(words, phonemes, language) {
   return { words, phonemes: said, ids, owner, groupsOfWord: match.own, share: match.share };
 }
 
-/**
- * Word timings for one piece from the durations Kokoro reported (one per id, the begin
- * and end ids included) and the audio's length.
- */
 function timings(piece, durations, audioMs, offsetMs = 0) {
   const total = durations.reduce((a, b) => a + b, 0) || 1;
   const msPerUnit = audioMs / total;
   const startOf = new Map(), endOf = new Map();
-  let clock = durations[0] || 0;            // the begin id's own time comes first
+  let clock = durations[0] || 0;
   piece.owner.forEach((group, index) => {
     const held = durations[index + 1] || 0;
     if (group >= 0) {
@@ -284,14 +241,12 @@ function timings(piece, durations, audioMs, offsetMs = 0) {
   return words;
 }
 
-/** "af_heart@-10%" -> ["af_heart", speed]: the teaching pace, moved by the chosen rate. */
 function voiceAndSpeed(voice) {
   const [name, rate = "+0%"] = String(voice || "af_heart").split("@");
   const change = parseFloat(rate) / 100 || 0;
   return [name || "af_heart", Math.min(1.3, Math.max(0.6, (1 + change) * TEACHING_SPEED))];
 }
 
-/** The voice's style for a piece of `count` phonemes (one row of its .bin per length). */
 function styleOf(voice, count) {
   const file = path.join(folderOf("kokoro"), "voices", `${voice}.bin`);
   const all = new Float32Array(new Uint8Array(fs.readFileSync(file)).buffer);

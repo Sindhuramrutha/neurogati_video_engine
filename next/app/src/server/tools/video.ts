@@ -1,4 +1,3 @@
-// The tools for the whole video: the render, and the owner's notes.
 import { readStops } from "../../../../engine/src/stops.ts"
 import { readPlan } from "../../../../engine/src/plan.ts"
 import { readNotes, renderState, resolveNote, startPreview, startRender } from "../video.ts"

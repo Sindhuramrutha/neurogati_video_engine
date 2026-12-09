@@ -1,8 +1,3 @@
-// Word timings for a voice that reports none (Chatterbox, Parler): the audio is heard back
-// -- English by wav2vec2, to the 20 ms frame; Hindi, Telugu and the rest by Whisper -- and
-// the heard words are matched to the written ones. A written word the listener missed or heard differently
-// takes its time from its neighbours, shared by length -- every written word gets a time,
-// in order, and the matched ones are where the voice really said them.
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -12,7 +7,6 @@ const { ratio } = require("./difflib");
 
 const plain = word => word.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "");
 
-/** Pairs [written index, heard index] in order: the best match of similar words (Needleman-Wunsch). */
 function pairs(written, heard) {
   const n = written.length, m = heard.length, GAP = -0.4;
   const score = Array.from({ length: n + 1 }, (_, i) => new Float64Array(m + 1).fill(0).map((_, j) => (i + j) * GAP));
@@ -31,11 +25,7 @@ function pairs(written, heard) {
   return found;
 }
 
-/**
- * Timings for `text`'s words (split on spaces, as written) from what was heard:
- * [{text, start, end}] in seconds. `lengthMs` bounds the last ones.
- */
-const said = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));   // a lone mark ("--") is not a word
+const said = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
 
 function place(text, heard, lengthMs) {
   const words = said(text);
@@ -45,7 +35,6 @@ function place(text, heard, lengthMs) {
     const end = Math.round((heard[h].end ?? heard[h].start) * 1000);
     times[w] = [start, Math.max(start + 1, end)];
   }
-  // the words between two placed ones share the time between them, by length
   const firstSpoken = heard.length ? Math.round(heard[0].start * 1000) : 0;
   const lastSpoken = heard.length ? Math.round((heard[heard.length - 1].end ?? lengthMs / 1000) * 1000) : lengthMs;
   for (let i = 0; i < words.length;) {
@@ -67,19 +56,9 @@ function place(text, heard, lengthMs) {
   return words.map((word, i) => ({ text: word, start_ms: times[i][0], duration_ms: Math.max(1, times[i][1] - times[i][0]) }));
 }
 
-// ---- English: heard letter by letter, every 20 ms (wav2vec2) ------------------------------
-// wav2vec2 says, every 20 ms, which letter is being said, or none (CTC's "blank"), with
-// "|" between words. Read greedily, that is the words it heard, each with the frames of
-// its first and last letter -- times to the frame, where Whisper's run a few hundred ms
-// late. The heard words are matched to the written ones as Whisper's are: a name heard a
-// little differently ("Loewi" as "LOWEE") still matches, and a number ("1921", heard as
-// "NINETEEN TWENTY ONE") takes the gap between its neighbours, which is where it was said.
-// (A strict fit of the written letters was tried first: one name spelt otherwise than it
-// sounds pulled every word after it out of place.)
 
 const vocabulary = () => JSON.parse(fs.readFileSync(path.join(require("./model-files").folderOf("wav2vec2"), "vocab.json"), "utf8"));
 
-/** The words in letter scores [frames x classes]: [{text, first, last}] in frames. */
 function heardWords(logits, frames, classes, vocab) {
   const names = Object.fromEntries(Object.entries(vocab).map(([k, v]) => [v, k]));
   const blank = vocab["<pad>"] ?? 0, gap = vocab["|"];
@@ -93,7 +72,7 @@ function heardWords(logits, frames, classes, vocab) {
       if (!current) current = { text: "", first: t, last: t };
       current.text += names[best];
       current.last = t;
-    } else if (best !== blank && current) current.last = t;     // a letter held
+    } else if (best !== blank && current) current.last = t;
     previous = best;
   }
   if (current) words.push(current);
@@ -101,7 +80,6 @@ function heardWords(logits, frames, classes, vocab) {
 }
 
 async function heardEnglish(samples) {
-  // the model expects the audio normalised: zero mean, unit variance
   let mean = 0;
   for (const v of samples) mean += v;
   mean /= samples.length || 1;
@@ -118,7 +96,6 @@ async function heardEnglish(samples) {
     .map(w => ({ text: w.text, start: w.first * secondsPerFrame, end: (w.last + 1) * secondsPerFrame }));
 }
 
-/** When each of `text`'s words is said in `audioFile` (any format ffmpeg reads). */
 async function align(text, audioFile, language = "en", lengthMs = 0) {
   const { stdout } = await tools.runFfmpeg(["-i", audioFile, "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"], "reading the narration to align it", { binary: true, timeout: 120000 });
   const samples = new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + stdout.byteLength));

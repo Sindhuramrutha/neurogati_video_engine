@@ -1,13 +1,4 @@
-# Brings this copy of the Explainer to the latest release (the "stable" branch): the tested versions only, never the work in
-# progress on "main". Your courses, keys and settings are not touched (they are outside git).
-#   .\next\update.ps1            closes the app, updates, opens it again
-#   .\next\update.ps1 -Check     only says whether a newer release is out; changes nothing
-#   .\next\update.ps1 -NoOpen    updates, and leaves the app closed
-# What it does: closes the app (a render or a voice in progress goes on at the next start; an agent is closed and opened
-# again by the app), moves the code to the latest release, installs only what that release changed (libraries, the
-# renderer), rebuilds the app, opens it.
 param([switch]$Check, [switch]$NoOpen)
-# git writes ordinary news to its error stream: every git call's exit code is checked instead (Invoke-Git, Fail)
 $ErrorActionPreference = "Continue"
 $Repo = (Resolve-Path "$PSScriptRoot\..").Path
 $Next = Join-Path $Repo "next"
@@ -31,11 +22,9 @@ Say "latest release: $next ($($latest.Substring(0,7)))"
 if ($have -eq $latest) { Say "Already up to date." "Green"; exit 0 }
 if ($Check) { Say "A newer release is out: run .\next\update.ps1 to update." "Yellow"; exit 0 }
 
-# your own edits to the app's code would be lost or mixed in: refused (your courses are not in git, they are never in the way)
-$changed = @(& git.exe -C $Repo status --porcelain --untracked-files=no | Where-Object { $_ -notmatch 'docs/FIX-PLAN\.md$' })
+$changed = @(& git.exe -C $Repo status --porcelain --untracked-files=no)
 if ($changed.Count) { Fail "this copy has changes of its own to the app's files:`n$($changed -join "`n")`n  Keep them elsewhere (or undo them with: git -C `"$Repo`" checkout -- .), then run the update again." }
 
-# what changes, to install only that
 $diff = @(& git.exe -C $Repo diff --name-only $have $latest)
 Say "$($diff.Count) files change."
 
@@ -49,8 +38,6 @@ if ((& git.exe -C $Repo branch --show-current) -ne $Branch) {
 Invoke-Git merge -q --ff-only "origin/$Branch" | Out-Null
 
 Write-Host "> Installing what the release changed" -ForegroundColor Cyan
-# the installer redoes only the parts whose versions changed (libraries from their lock, the renderer from its pin), then
-# builds the app
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Next "install.ps1") -NoShortcut
 if ($LASTEXITCODE) { Fail "the install step did not finish (its own message is above)." }
 

@@ -1,10 +1,10 @@
 # Neurogati Video Engine: pipeline v2
 
-This branch is the delivered version of the video pipeline: the Explainer app, which turns a course's files (a deck,
-a document, a PDF, Markdown or text) into narrated teaching videos, one per chapter, made by an AI "Director" that
-plans, writes and builds every scene, with a person approving each stage.
+The Explainer app: it turns a course's files into narrated videos, chapter by chapter, made by an AI "Director"
+with a person approving each stage. It also makes short stories (for children, the public or a reel) and a promo
+for a course.
 
-It is a fixed release, delivered as it stood on 6 December 2026. It does not update itself.
+This is a fixed release, delivered as it stood on 9 December 2026. It does not update itself.
 
 ## What you need
 
@@ -14,13 +14,12 @@ It is a fixed release, delivered as it stood on 6 December 2026. It does not upd
 - An AI coding agent for the Director, signed in on the machine: Claude Code (recommended), Codex, Gemini CLI,
   OpenCode, Qwen Code or Antigravity CLI.
 
-Everything else (Node, Bun, Electron, ffmpeg, the HyperFrames renderer and its Chrome, the Kokoro voice) is
-downloaded by the installer at pinned, checksummed versions into the repository's own `.rt\` folder. Nothing is
-installed system-wide.
+Everything else (Node, Bun, Electron, ffmpeg, the renderer and its Chrome, the local voice) is downloaded by the
+installer into the repository's own `.rt\` folder. Nothing is installed system-wide.
 
 ## Install and open
 
-From the repository root, in PowerShell:
+In PowerShell:
 
 ```powershell
 git clone -b pipeline-v2 https://github.com/Sindhuramrutha/neurogati_video_engine.git explainer
@@ -29,55 +28,41 @@ cd explainer
 .\next\start.ps1       # or the Explainer shortcut on the desktop / Start menu
 ```
 
-The app opens as a desktop window. Its pages are also at `http://127.0.0.1:20130` on the same machine only.
-Closing the window ends the app and everything it was doing (renders, voices, Director terminals); nothing keeps
-running in the background.
+On macOS or Linux: `./next/install.sh`, then `./next/start.sh`.
+
+The app opens as a desktop window. `.\next\start.ps1 -Restart` restarts it and `.\next\start.ps1 -Stop` closes it;
+either ends everything it was doing (renders, voices, Director terminals).
 
 ## Making a video
 
-1. **Course:** create a course; set its voice, graphics and music on the course page.
-2. **Chapter:** add a chapter from its files (a `.pptx`, `.docx`, `.pdf`, `.md` or `.txt`).
-3. **Director:** on the chapter's Director page, start an agent. It asks two or three rounds of questions, then plans,
-   writes the scripts, designs the look and builds the scenes, section by section.
-4. **Approvals:** you approve the plan, the scripts and the look in the Director's chat, then each section in
-   Production, where every scene plays live. Ask for changes there in plain words.
-5. **Thumbnail:** when every section is with you, the Director makes the chapter's thumbnail; approve it at the end of
-   Production.
-6. **Video:** on the Video page, choose a size and make the film. The page shows each step (drawing the scenes, the
-   sound track, the joining) with its real progress.
+1. **Course:** create a course and choose its main language; add other languages on the course's Languages tab.
+   Set its voice, graphics and music on the course page.
+2. **Language:** the Language picker at the top shows the course's chapters in that language.
+3. **Chapter:** add a chapter from its files: a deck, a document, a PDF, Markdown or text, pictures, recordings,
+   videos or web links (`.url`).
+4. **Director:** on the chapter's Director page, start an agent. It asks you a few rounds of questions, then plans,
+   writes and builds the video.
+5. **Approvals:** approve the plan, the scripts and the look in the Director's chat, then each section on the
+   Production page, where every scene plays. Ask for changes there in plain words.
+6. **Video:** on the Video page, make the film and download it with its subtitles and credits.
 
-A course can also have a **promo**: on the course page, "A promo video for the course" starts a course Director that
-makes a trailer from all its chapters.
+**Stories:** on the course page, "New story" makes a short film from a recording, a script, pictures, or only an
+idea. A recording of the story read aloud can be the film's voice.
 
-The bundled **test-demo** course (one short chapter for each kind of input) is made when the app first starts: a
-quick way to see the whole path.
+**Promo:** on the course page, "A promo video for the course" makes a trailer from its chapters.
+
+The bundled **test-demo** course is made when the app first starts: a quick way to see the whole path.
 
 ## Keys and privacy
 
-API keys (image generation, alternative voices, model providers) are entered in the app, **Settings > Keys**, and
-stored only on that machine, in the app's data folder (`data/runtime-data/app/keys.json`), which git ignores. Never
-put a key in any other file of this repository.
+API keys (image generation, other voices) are entered in the app, **Settings > Keys**, and stored only on that
+machine, in a folder git ignores. Never put a key in any file of this repository.
 
-Courses, voices, pictures and films are kept in the same data folder (`data\` inside the repository folder by
-default, ignored by git), so they never end up in a commit.
-
-## Where things are
-
-| Folder | What it is |
-|---|---|
-| `next/app/` | The desktop app: its server (`src/server/`) and its pages (`src/ui/`) |
-| `next/engine/` | The pipeline itself: reading sources, voices, scenes, rendering, the Director's brief |
-| `next/skills/` | The craft guides the Director reads (editable in Settings > Skills) |
-| `next/kit/` | The scene-making kit shared by all chapters |
-| `next/voice/` | The local Kokoro voice |
-| `next/demo/` | The test-demo course's input files |
-| `next/tools/` | Install, start, build and maintenance scripts |
-| `next/test/` | The app's tests (`bun test`) |
-
-The full operating guide, with every page and setting, is [`next/README.md`](next/README.md).
+Courses, voices, pictures and films are kept outside the repository's tracked files, so they never end up in a
+commit.
 
 ## Third-party components
 
-HyperFrames (the renderer, Apache-2.0) is fetched by the installer from `heygen-com/hyperframes` at the pinned commit
-listed in `next/vendor/CHANGES.md`. Other libraries are installed from the locked `package-lock.json` files. Their
-licences apply to them.
+The renderer (HyperFrames, Apache-2.0) is fetched by the installer at the commit listed in `next/vendor/CHANGES.md`.
+Other libraries are installed from the locked `package-lock.json` files; their licences apply to them. The sources
+the Director's skills draw on are credited in `next/skills/SOURCES.md`.

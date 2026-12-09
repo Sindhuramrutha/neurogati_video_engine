@@ -1,4 +1,8 @@
 {
-  "$comment": "night: the final pictures of approved sections are drawn between these hours, while the computer is plugged in and untouched for idleMinutes. on: false draws nothing until the whole video is asked for.",
-  "night": { "on": true, "from": 23, "to": 7, "idleMinutes": 10 }
+  "night": {
+    "on": true,
+    "from": 23,
+    "to": 7,
+    "idleMinutes": 10
+  }
 }

@@ -1,23 +1,10 @@
-// The scene-maker's builder: a scene written as a spec (its plates, and beats keyed to the words the voice says) becomes
-// compositions/scene-NN/scene.html and sounds.json, timed from the voice's words. Carried over from the way Chapter 2 of
-// Demystifying-the-Brain was made (its plan/gen/gen.py, 1 Dec), so that every chapter starts from it.
-//
-// What it keeps by itself:
-//   - every time comes from the voice: a beat names a phrase, never a second (a number is allowed, and means seconds);
-//   - the leaf is composed as a page: key line largest, lines spaced down the leaf, every line sized to fit its width;
-//   - marks on a plate (glow, ring, ink) are given in the plate's own pixels;
-//   - the camera never shows past a plate's edge for the part of the frame it must fill;
-//   - never rushed (the owner): pictures change by slow cross-fades, a page's last line stays whole 1.4 s before it clears.
 import fs from "node:fs"
 import path from "node:path"
 import { LOOK, fontsOf } from "./look.mjs"
 import { pyRound, f2, f0, pyList, Kit, Clock, T } from "./clock.mjs"
 
-/** The leaf's roles: [font, size, extra class, width per char per px, gap before]. */
 const roleOf = (look) => look.roles
 
-/** lines: [[text, role, colour]] -> [[text, role, colour, y, size]], filling the leaf from top to bottom. A short page is
- *  set larger, so no leaf is left half empty. */
 export function layout(lines, avail, look, top = 120, bottom = 930) {
   const ROLE = roleOf(look), MIN_PX = look.minPx
   const plainOf = (t) => [...t.replace(/<[^>]+>/g, "").replaceAll("&nbsp;", " ")].length
@@ -83,7 +70,6 @@ const two = (n) => String(n).padStart(2, "0")
 const GLOW_MULTIPLY = { amber: "232,160,40", rust: "205,70,40", "ink-blue": "70,110,200" }
 const GLOW_SCREEN = { gold: "255,205,110", red: "255,130,90", blue: "120,170,255" }
 
-/** Fractions of a plate (a painted plate's camera points given as (u, v, zoom)) to its pixels. */
 function resolveFractions(spec) {
   for (const p of Object.values(spec.plates)) {
     if (!p.frac || p._resolved) continue
@@ -100,9 +86,6 @@ function resolveFractions(spec) {
   for (const p of Object.values(spec.plates)) if (p.frac) p._resolved = true
 }
 
-/** Builds one scene: writes compositions/scene-NN/scene.html and sounds.json. Returns its length in seconds.
- *  `extra` may be the spec's function (given the Kit) or, for a check, its result already made; `out`, another folder
- *  to write the scene folders in (a check). */
 export function build(chapter, spec, look = LOOK, out = null) {
   const n = spec.n
   const ck = new Clock(chapter, n)
@@ -120,7 +103,6 @@ export function build(chapter, spec, look = LOOK, out = null) {
   const X = typeof spec.extra === "function" ? spec.extra(new Kit(chapter, n, sid)) : spec.extra ?? {}
   const head = `'${look.head}',Georgia,serif`, bodyFont = `'${look.body}',Georgia,serif`
 
-  // plates
   for (const [k, p] of Object.entries(plates)) {
     const marks = []
     for (const m of p.marks ?? []) {
@@ -140,7 +122,6 @@ export function build(chapter, spec, look = LOOK, out = null) {
         const [x, y, rx, ry] = m.at, rot = m.at[4] ?? 0
         marks.push(`<svg class="mk" viewBox="0 0 ${p.w} ${p.h}" width="${p.w}" height="${p.h}"><ellipse id="${sid}-${mid}" pathLength="1" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${rot} ${x} ${y})" fill="none" stroke="${m.stroke ?? "#C9962E"}" stroke-width="${m.sw ?? 8}"/></svg>`)
       } else if (kind === "ink") {
-        // the plate's own drawn lines, lifted, lit by a travelling band or in parts
         const [bx, by, bw, bh] = m.box, g = m.glow ?? "110,170,255", band = pyRound(bh * (m.band ?? 0.35))
         const parts = Object.entries(m.parts ?? {}).map(([pn, [px, py, pw, ph]]) => `<ellipse id="${sid}-${mid}-${pn}" cx="${px + pw / 2}" cy="${py + ph / 2}" rx="${pw / 2}" ry="${ph / 2}" fill="url(#${sid}-${mid}-r)"/>`).join("")
         marks.push(`<svg class="mk" viewBox="0 0 ${p.w} ${p.h}" width="${p.w}" height="${p.h}" style="opacity:.82;filter:drop-shadow(0 0 1.5px rgba(${g},.9)) drop-shadow(0 0 5px rgba(${g},.45))">` +
@@ -155,7 +136,6 @@ export function build(chapter, spec, look = LOOK, out = null) {
     body.push(`<div id="${sid}-${k}" class="lf-plate" style="width:${p.w}px;height:${p.h}px"><img id="${sid}-${k}img" src="compositions/scene-${two(n)}/assets/${p.src}" alt="">${marks.join("")}</div>`)
   }
 
-  // the leaf
   const groups = spec.beats.filter((b) => b[0] === "leaf")
   const fulls = spec.beats.filter((b) => b[0] === "full")
   const leafLines = [], fullLines = [], leafHtml = [], strikes = []
@@ -179,7 +159,6 @@ export function build(chapter, spec, look = LOOK, out = null) {
   })
   for (const b of spec.beats) {
     if (b[0] !== "stamp") continue
-    // ['stamp', id, html, at, [left, top] on the leaf, rotation, colour, font px, until]
     const [, stid, shtml, , [sx, sy], , scol, ssz] = b
     leafHtml.push(`<div id="${sid}-${stid}" class="lf-stamp" style="left:${sx}px;top:${sy}px;color:${scol};font-size:${ssz}px;white-space:nowrap">${shtml}</div>`)
   }
@@ -280,7 +259,6 @@ export function build(chapter, spec, look = LOOK, out = null) {
       tl.set(["#${sid}-low", "#${sid}-mid"], { opacity: 0 }, 0);
 `
 
-  // ----- the timeline -----
   const tlines = []
   const state = {}
   const first = spec.first ?? Object.keys(plates)[0]
@@ -312,7 +290,6 @@ export function build(chapter, spec, look = LOOK, out = null) {
   for (const b of spec.beats) {
     const kind = b[0]
     if (kind === "cam") {
-      // ['cam', plate, at, duration, [cx, cy, z], ease, mode]
       const [, k, a, d, tgt] = b, ease = b[5] ?? "sine.inOut", mode = b[6]
       const [t0] = T(ck, a), p = plates[k]
       let [, , , L, R] = state[k]
@@ -322,13 +299,11 @@ export function build(chapter, spec, look = LOOK, out = null) {
         `Object.assign(at(${p.w}, ${p.h}, ${tgt[0]}, ${tgt[1]}, ${tgt[2]}, ${L}, ${R}), { duration: ${d}, ease: "${ease}", immediateRender: false }), ${f2(t0)});`)
       state[k] = [tgt[0], tgt[1], tgt[2], L, R]
     } else if (kind === "show") {
-      // ['show', plate, at, 'fade', from_plate]: every change of picture is a slow cross-fade (never rushed)
       const [, k, a] = b, frm = b[4]
       const [t0] = T(ck, a)
       tlines.push(`tl.to("#${sid}-${k}", { opacity: 1, duration: 1.5, ease: "sine.inOut" }, ${f2(t0 - 0.2)});`)
       if (frm) tlines.push(`tl.to("#${sid}-${frm}", { opacity: 0, duration: 1.5, ease: "sine.inOut" }, ${f2(t0 + 0.2)});`)
     } else if (kind === "glow") {
-      // ['glow', mark id, at, mode]  mode: on | off | beat:n
       const [, mid, a, mode] = b
       const [t0] = T(ck, a)
       if (mode === "on") tlines.push(`tl.to("#${sid}-${mid}", { opacity: 1, scale: 1, duration: 0.9, ease: "sine.out" }, ${f2(t0)});`)
@@ -341,12 +316,10 @@ export function build(chapter, spec, look = LOOK, out = null) {
         }
       }
     } else if (kind === "ink") {
-      // ['ink', mark id, at, 'on'|'off', part = 'all']
       const [, mid, a, mode] = b, part = b[4] ?? "all"
       const [t0] = T(ck, a)
       tlines.push(`tl.to("#${sid}-${mid}-${part}", { opacity: ${mode === "on" ? 1 : 0}, duration: ${mode === "on" ? "1.0" : "0.8"}, ease: "sine.inOut" }, ${f2(t0)});`)
     } else if (kind === "wave") {
-      // ['wave', ink mark id, at, 'down'|'up', count, seconds each]: light travels along the drawn lines
       const [, mid, a, way, cnt, d] = b
       const [t0] = T(ck, a)
       const m = Object.values(plates).flatMap((pp) => pp.marks ?? []).find((mm) => mm.id === mid)
@@ -362,7 +335,6 @@ export function build(chapter, spec, look = LOOK, out = null) {
       const [t0] = T(ck, a)
       tlines.push(`tl.to("#${sid}-${mid}", { opacity: 0, duration: 0.6 }, ${f2(t0)});`)
     } else if (kind === "filter") {
-      // ['filter', plate, at, css filter, seconds]
       const [, k, a, css, d] = b
       const [t0] = T(ck, a)
       tlines.push(`tl.to("#${sid}-${k}img", { filter: "${css}", duration: ${Math.max(d, 0.01)}, ease: "sine.inOut" }, ${f2(t0)});`)
@@ -383,7 +355,6 @@ export function build(chapter, spec, look = LOOK, out = null) {
       const [t0] = T(ck, b[1])
       tlines.push(`tl.to("#${sid}-lw", { x: 0, duration: 1.3, ease: "sine.out" }, ${f2(t0)});`)
     } else if (kind === "dim") {
-      // ['dim', 'low'|'mid', at, on]
       const [, which, a, on] = b
       const [t0] = T(ck, a)
       tlines.push(`tl.to("#${sid}-${which}", { opacity: ${on ? 1 : 0}, duration: 1.2, ease: "sine.inOut" }, ${f2(t0)});`)
@@ -394,13 +365,10 @@ export function build(chapter, spec, look = LOOK, out = null) {
     } else if (kind !== "leaf" && kind !== "full") throw new Error(`scene ${n}: no such beat: ${kind}`)
   }
 
-  // writing and lifting the leaf's lines and the full-frame lines (after the beats, so the clock order holds)
   const ck2 = new Clock(chapter, n)
   for (const [entries, kind] of [[leafLines, "leaf"], [fullLines, "full"]]) {
     ck2.i = 0
     let tm = entries.map(([lid, a, grp]) => [lid, T(ck2, a), grp])
-    // never rushed (owner): a page's last line stays whole at least 1.4 s before the page clears; if the voice has already
-    // moved on, the next page's writing waits (up to 1.2 s) rather than pushing the last line away
     const wd = (a, e) => Math.max(1.1, Math.min(2.0, (e - a) * 1.2))
     let shift = 0, prevG = null, prevEnd = null
     const out = []
@@ -421,7 +389,6 @@ export function build(chapter, spec, look = LOOK, out = null) {
     for (const [lid, [a, e], grp] of tm) {
       const d = Math.max(1.1, Math.min(2.0, (e - a) * 1.2))
       tlines.push(`W("${lid}", ${f2(a)}, ${f2(d)});`)
-      // signalling (lecture skill): the line being said is lit; the body lines already said settle back a little
       if (kind === "leaf" && spec.signal) {
         const prev = (seen.get(grp) ?? []).filter((p) => BODY.has(p))
         if (prev.length) tlines.push(`tl.to(${pyList(prev.map((p) => "#" + p))}, { opacity: 0.86, duration: 0.5 }, ${f2(a)});`)

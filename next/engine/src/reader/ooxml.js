@@ -1,8 +1,3 @@
-// A deck and a Word document read from their own XML: the parts, their relationships, and
-// the few behaviours of the PowerPoint and Word object models the extraction's rules were written
-// against -- the slide order, a title placeholder, a
-// placeholder's position inherited from its layout, a run's size, weight and alignment,
-// a paragraph's text with its fields and breaks, a picture through its relationship.
 "use strict";
 const path = require("node:path");
 const fs = require("node:fs");
@@ -20,8 +15,6 @@ const NS = {
   m: "http://schemas.openxmlformats.org/officeDocument/2006/math",
 };
 
-// --- the elements -------------------------------------------------------------------------
-
 const children = (el, ns, name) => {
   const out = [];
   for (let n = el && el.firstChild; n; n = n.nextSibling) {
@@ -34,8 +27,6 @@ const descendants = (el, ns, name) => (el ? Array.from(el.getElementsByTagNameNS
 const descendant = (el, ns, name) => descendants(el, ns, name)[0] || null;
 const attr = (el, name, ns) => (el ? (ns ? el.getAttributeNS(NS[ns], name) : el.getAttribute(name)) || "" : "");
 
-// --- the package --------------------------------------------------------------------------
-
 class Package {
   static async open(file) {
     const JSZip = require("jszip");
@@ -44,7 +35,6 @@ class Package {
     pkg.xmlCache = new Map();
     pkg.relsCache = new Map();
     pkg.blobs = new Map();
-    // Every part's text and bytes, read once: the readers below are synchronous.
     for (const [name, entry] of Object.entries(pkg.zip.files)) {
       if (entry.dir) continue;
       pkg.blobs.set(name, await entry.async("nodebuffer"));
@@ -63,7 +53,6 @@ class Package {
     return this.xmlCache.get(part);
   }
 
-  /** A part's relationships: id -> { type, target (a part name), external }. */
   rels(part) {
     if (!this.relsCache.has(part)) {
       const found = new Map();
@@ -81,22 +70,17 @@ class Package {
     return this.relsCache.get(part);
   }
 
-  /** The first part `part` relates to with a type ending in `kind` ("/slideLayout"). */
   related(part, kind) {
     for (const r of this.rels(part).values()) if (!r.external && r.type.endsWith(kind)) return r.target;
     return null;
   }
 }
 
-// --- text ---------------------------------------------------------------------------------
-
-/** A drawing paragraph's text: runs and fields, a break as "\v", and its equations as linear text. */
 function paragraphText(p) {
   let text = "";
   for (const n of children(p)) {
     if (n.namespaceURI === NS.a && (n.localName === "r" || n.localName === "fld")) text += textOf(child(n, "a", "t"));
     else if (n.namespaceURI === NS.a && n.localName === "br") text += "\v";
-    // an equation (a14:m holding Office Math), or the compatibility wrapper PowerPoint puts around one
     else if (n.localName === "m" || n.namespaceURI === NS.m) text += ` $${latexTrim(mathLatex(n))}$ `;
     else if (n.localName === "AlternateContent") {
       const choice = children(n, "mc", "Choice")[0];
@@ -106,11 +90,6 @@ function paragraphText(p) {
   return text.replace(/ {2,}/g, " ");
 }
 
-// --- equations ----------------------------------------------------------------------------
-
-/** Office Math as LaTeX (27 Nov): the equation keeps its form, for the Director and on the Files page (KaTeX), where the
- *  linear text lost it ("τdV/dt=−(V−E_L)+RI E_ion=RT/zFln([out])/([in])"). Unicode letters and symbols stay as they
- *  are (KaTeX reads them); the few it does not, and LaTeX's own special characters, are written out. */
 const LATEX_SYMBOLS = { "−": "-", "×": "\\times ", "·": "\\cdot ", "⋅": "\\cdot ", "∞": "\\infty ", "≤": "\\le ", "≥": "\\ge ",
   "≈": "\\approx ", "≠": "\\ne ", "±": "\\pm ", "∓": "\\mp ", "→": "\\to ", "←": "\\leftarrow ", "⇒": "\\Rightarrow ",
   "⇔": "\\Leftrightarrow ", "⤳": "\\rightsquigarrow ", "↦": "\\mapsto ", "≡": "\\equiv ", "≪": "\\ll ", "≫": "\\gg ", "∝": "\\propto ", "∂": "\\partial ", "∇": "\\nabla ", "∈": "\\in ", "∑": "\\sum ", "∏": "\\prod ",
@@ -120,9 +99,6 @@ const NARY = { "∑": "\\sum", "∏": "\\prod", "∐": "\\coprod", "∫": "\\int
 const ACCENTS = { "̂": "\\hat", "̃": "\\tilde", "̄": "\\bar", "̅": "\\overline", "̇": "\\dot", "̈": "\\ddot", "⃗": "\\vec", "̆": "\\breve", "́": "\\acute", "̀": "\\grave" };
 const FUNCTIONS = new Set(["sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "arcsin", "arccos", "arctan", "ln", "log", "lg", "exp", "lim", "max", "min", "sup", "inf", "det", "deg", "dim", "gcd", "arg", "Pr"]);
 const DELIMS = { "(": "(", ")": ")", "[": "[", "]": "]", "{": "\\{", "}": "\\}", "|": "|", "‖": "\\|", "⟨": "\\langle", "⟩": "\\rangle", "〈": "\\langle", "〉": "\\rangle", "⌊": "\\lfloor", "⌋": "\\rfloor", "⌈": "\\lceil", "⌉": "\\rceil", "": "." };
-/** An equation's text: symbols written out; a wide gap (two spaces, an em space: two equations on one line) as \quad,
- *  a single space kept as "\ ". */
-/** A mark typed after its letter (z‾ for a conjugate, x̂, v⃗): the letter under its accent. */
 const COMBINING = { "‾": "\\overline", "̅": "\\overline", "̄": "\\bar", "̂": "\\hat", "̃": "\\tilde", "̇": "\\dot", "̈": "\\ddot", "⃗": "\\vec" };
 const latexText = s => s.split(/((?:[\s -​　]){2,}|[ -​　])/).map((piece, i) => {
   if (i % 2) return "\\quad ";
@@ -136,7 +112,6 @@ const latexText = s => s.split(/((?:[\s -​　]){2,}|[ -​　])/).map((pie
   }
   return out;
 }).join("");
-/** A finished equation, without the spaces and "\ " at its ends (a "\" before the closing $ would hide it). */
 const latexTrim = s => s.replace(/^(?:\\ |\\quad |\s)+|(?:\\ |\\quad |\s)+$/g, "");
 function mathLatex(el) {
   if (!el) return "";
@@ -190,8 +165,6 @@ function mathLatex(el) {
     case "limUpp": return `${part("e")}^{${part("lim")}}`;
     case "m": return `\\begin{matrix}${children(el, "m", "mr").map(r => children(r, "m", "e").map(mathLatex).join(" & ")).join(" \\\\ ")}\\end{matrix}`;
     case "eqArr": return `\\begin{aligned}${children(el, "m", "e").map(e => mathLatex(e).replace("=", "&=")).join(" \\\\ ")}\\end{aligned}`;
-    // an accent the list does not know is drawn as itself over the letter, never as another accent (a bar is a mean,
-    // a hat an estimate)
     case "acc": { const chr = val("accPr", "chr") ?? "̂"; return ACCENTS[chr] ? `${ACCENTS[chr]}{${part("e")}}` : `\\overset{${latexText(chr.replace(/[̀-ͯ⃐-⃿]/g, m => ({ "̀": "`", "́": "´", "̆": "˘", "̌": "ˇ" })[m] ?? "^"))}}{${part("e")}}`; }
     case "bar": return `${val("barPr", "pos") === "top" ? "\\overline" : "\\underline"}{${part("e")}}`;
     case "borderBox": return `\\boxed{${part("e")}}`;
@@ -201,16 +174,12 @@ function mathLatex(el) {
     }
     case "oMathPara": return children(el, "m", "oMath").map(mathLatex).join(" \\\\ ");
     default:
-      // a container (oMath, e, num, den, sub, sup, box, phant...): its parts in order; properties (…Pr) carry no text
       return children(el).filter(n => !/Pr$/.test(n.localName)).map(mathLatex).join("");
   }
 }
 
-/** One part of an equation, bracketed when it is more than a single symbol or number. */
 const wrapped = s => (/^[\p{L}\p{N}.]+$/u.test(s) || /^\(.*\)$/.test(s) ? s : `(${s})`);
 
-/** Office Math (OMML, in PowerPoint and Word) as one line of text: a fraction as (a)/(b), a power as x^2, an index
- *  as x_i, a root as √(x), a sum as ∑_(i=1)^n ... (21 Nov: equations were dropped from the lesson). */
 function mathText(el) {
   if (!el) return "";
   const part = name => mathText(child(el, "m", name));
@@ -240,8 +209,6 @@ function mathText(el) {
     case "eqArr": return children(el, "m", "e").map(mathText).join("; ");
     case "acc": return `${part("e")}${chr("accPr", "̂")}`;
     default:
-      // a container (oMath, oMathPara, e, num, den, sub, sup, r, box, bar, groupChr...): its parts in order;
-      // property elements (…Pr) carry no text
       return children(el)
         .filter(n => !/Pr$/.test(n.localName))
         .map(mathText)
@@ -252,13 +219,10 @@ const textOf = el => (el ? el.textContent || "" : "");
 const runs = p => children(p, "a", "r");
 const runText = r => textOf(child(r, "a", "t"));
 
-// --- a slide's shapes ---------------------------------------------------------------------
-
 const ALIGNMENTS = { l: "left", ctr: "center", r: "right", just: "justify", dist: "distribute",
   justLow: "justify_low", thaiDist: "thai_distribute" };
 
 class Shape {
-  /** `place`: inside a group, how the group's own coordinates map onto the slide's. */
   constructor(el, holder, place = null) { this.el = el; this.holder = holder; this.kind = el.localName; this.place = place; }
 
   get nv() { return children(this.el).find(n => n.localName.startsWith("nv")) || null; }
@@ -281,7 +245,6 @@ class Shape {
     return this.place && own.left !== null ? this.place(own) : own;
   }
 
-  /** How this group's children's coordinates map onto the slide (a:chOff/a:chExt to a:off/a:ext). */
   childPlace() {
     const xfrm = this.xfrm;
     const n = (el, a) => (el && el.hasAttribute(a) ? parseInt(el.getAttribute(a), 10) : 0);
@@ -295,7 +258,6 @@ class Shape {
   }
 
   get txBody() { return this.kind === "sp" ? child(this.el, "p", "txBody") : null; }
-  // Every autoshape has a text frame, even one with no text in it.
   get hasTextFrame() { return this.kind === "sp"; }
   get paragraphs() { return children(this.txBody, "a", "p"); }
   get text() { return this.paragraphs.map(paragraphText).join("\n"); }
@@ -305,7 +267,6 @@ class Shape {
   get hasChart() { return attr(this.graphicData, "uri").endsWith("/chart"); }
   get hasDiagram() { return attr(this.graphicData, "uri").endsWith("/diagram"); }
 
-  /** A SmartArt's text, node by node, in its data's order (its own part, diagrams/dataN.xml). */
   diagramTexts() {
     const ids = descendant(this.graphicData, "dgm", "relIds");
     const rel = ids && this.holder.pkg.rels(this.holder.part).get(attr(ids, "dm", "r"));
@@ -317,7 +278,6 @@ class Shape {
       .filter(Boolean);
   }
 
-  /** A chart's title and its data, as table rows: the categories down, a column per series. */
   chartData() {
     const ref = descendant(this.graphicData, "c", "chart");
     const rel = ref && this.holder.pkg.rels(this.holder.part).get(attr(ref, "id", "r"));
@@ -339,15 +299,12 @@ class Shape {
     return { title, rows };
   }
 
-  /** The table's rows as cells' text, a cell's paragraphs joined by "\n". */
   tableRows() {
     return descendants(descendant(this.graphicData, "a", "tbl"), "a", "tr")
       .map(tr => children(tr, "a", "tc").map(tc => children(child(tc, "a", "txBody"), "a", "p").map(paragraphText).join("\n")));
   }
 
-  /** A picture's bytes and extension. */
   get image() {
-    // a picture, or a shape filled with one (a:blipFill in its properties)
     if (this.kind !== "pic" && this.kind !== "sp") return null;
     const fill = this.kind === "pic" ? child(this.el, "p", "blipFill") : child(child(this.el, "p", "spPr"), "a", "blipFill");
     const blip = descendant(fill, "a", "blip");
@@ -360,7 +317,6 @@ class Shape {
     return { blob, ext };
   }
 
-  /** The look of the first line: size in points, bold, alignment (_first_run_style). */
   firstRunStyle() {
     if (!this.hasTextFrame) return { size: 0, bold: false, align: "" };
     for (const p of this.paragraphs) {
@@ -376,7 +332,6 @@ class Shape {
   }
 }
 
-/** A slide, layout or master: its part and its shapes, in z-order. */
 class Holder {
   constructor(pkg, part) { this.pkg = pkg; this.part = part; this.doc = pkg.xml(part); }
   get root() { return this.doc && this.doc.documentElement; }
@@ -388,9 +343,6 @@ class Holder {
       .map(n => new Shape(n, this));
   }
 
-  /** Every shape the reader takes content from, in z-order: a group's shapes in its place (with their positions
-   *  mapped onto the slide), and of a compatibility wrapper (mc:AlternateContent) the form that holds shapes.
-   *  (21 Nov: text and pictures inside a group were never read.) */
   get allShapes() {
     const kinds = ["sp", "pic", "graphicFrame", "cxnSp", "contentPart"];
     const out = [];
@@ -410,9 +362,7 @@ class Holder {
     walk(child(this.cSld, "p", "spTree"), null);
     return out;
   }
-  /** `placeholders[idx]`: the first placeholder with that idx. */
   placeholder(idx) { return this.shapes.find(s => s.isPlaceholder && s.phIdx === idx) || null; }
-  /** `shapes.title`: the first title or centred-title placeholder. */
   get title() { return this.shapes.find(s => ["title", "ctrTitle"].includes(s.phType)) || null; }
 }
 
@@ -444,7 +394,6 @@ class Deck {
 
   get slides() { return this.slideParts.map(part => this.slide(part)); }
 
-  /** The theme of the deck's first master, as listed in the presentation, or null. */
   theme() {
     const presentation = "ppt/presentation.xml";
     const first = descendant(descendant(this.pkg.xml(presentation).documentElement, "p", "sldMasterIdLst"), "p", "sldMasterId");

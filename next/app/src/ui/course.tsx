@@ -1,8 +1,5 @@
-// The course: its chapters, and what they share: the voice, the brand (logo, colours, title font, intro and outro:
-// the course's frame only), the finish over the film, and the music. The scenes' design is the Motion Design skill's
-// (Settings > Skills), never a second guide per course (the owner, 21 Nov).
 import { useState } from "preact/hooks"
-import { agentLine, Band, clock, DeleteDialog, Icon, Notice, post, Seg, stageLabel, stopName, useAction, useLive, type ChapterRow, type CourseRow } from "./kit.tsx"
+import { agentLine, Band, clock, DeleteDialog, Icon, Notice, post, Seg, stageLabel, stopName, useAction, useLive, languageLabel, type ChapterRow, type CourseRow, type LanguageRow } from "./kit.tsx"
 import { VoiceSetup } from "./voice.tsx"
 
 interface Track {
@@ -29,7 +26,6 @@ interface View {
 type Corner = "top-right" | "top-left" | "bottom-right" | "bottom-left"
 const fileOf = (k: CourseRow, rel: string) => `/api/identity/file?course=${encodeURIComponent(k.id)}&path=${encodeURIComponent(rel)}`
 
-/** The finish the app adds over the whole film (the owner chose it, 21 Nov): grain, vignette, motion blur, sounds. */
 function Finish({ k, v }: { k: CourseRow; v: View }) {
   const f = v.identity.finish
   const { busy, error, run } = useAction()
@@ -90,7 +86,6 @@ const brandColours: [string, string][] = [
   ["--fg", "Text"],
 ]
 
-/** The brand: the logo, colours and title font, used only on the course's frame (intro, outro, titles, section cards). */
 function Brand({ k, v, sample }: { k: CourseRow; v: View; sample: string }) {
   const i = v.identity
   const [tokens, setTokens] = useState(i.look.tokens)
@@ -129,7 +124,6 @@ function Brand({ k, v, sample }: { k: CourseRow; v: View; sample: string }) {
               </button>
             )}
           </span>
-          {/* the logo in a corner of the whole video (the owner, 21 Nov) */}
           <label>In the corner</label>
           <span class="range">
             <label class="check">
@@ -277,8 +271,7 @@ function Music({ k, v }: { k: CourseRow; v: View }) {
   )
 }
 
-/** The course's chapters, each with where it stands; open one, or start a new one. */
-function Chapters({ chapters, open, add }: { chapters: ChapterRow[]; open: (id: string) => void; add: () => void }) {
+function Chapters({ chapters, open, add, story }: { chapters: ChapterRow[]; open: (id: string) => void; add: () => void; story?: boolean }) {
   const [remove, setRemove] = useState<ChapterRow>()
   return (
     <div class="chapter-list">
@@ -302,7 +295,6 @@ function Chapters({ chapters, open, add }: { chapters: ChapterRow[]; open: (id: 
             </span>
           )}
           {(r.agent.asking || r.agent.limit) && <span class="fact bad">{r.agent.asking ? "asks you" : `limit until ${r.agent.limit}`}</span>}
-          {/* the stage is the least-made scene's: while a chapter is being built, how much is built says more */}
           {r.built && r.built < r.scenes ? (
             <span class="fact built">{r.built} of {r.scenes} built</span>
           ) : (
@@ -328,16 +320,18 @@ function Chapters({ chapters, open, add }: { chapters: ChapterRow[]; open: (id: 
           <Icon name="plus" size={13} stroke={2.6} />
         </span>
         <span class="row-title">
-          New chapter
-          <small class="row-sub">from its files: a deck, a document, a PDF, Markdown or text</small>
+          {story ? "New story" : "New chapter"}
+          <small class="row-sub">
+            {story
+              ? "a short story: from a recording, a script, pictures or links, or from a chapter, or only your idea"
+              : "from its files: a deck, a document, a PDF, Markdown, text, recordings, videos or links"}
+          </small>
         </span>
       </button>
     </div>
   )
 }
 
-/** The course's promo (4 Dec): one video for the whole course, made by a course Director from the chapters. Made here
- *  once; it opens like a chapter, and its Director is started there, as a chapter's is. */
 function Promo({ course, promo, open, any }: { course: CourseRow; promo?: ChapterRow; open: (id: string) => void; any: boolean }) {
   const { busy, error, run } = useAction()
   if (promo)
@@ -381,7 +375,6 @@ function Promo({ course, promo, open, any }: { course: CourseRow; promo?: Chapte
   )
 }
 
-/** The course's name, and deleting it. */
 function ThisCourse({ course, empty, gone }: { course: CourseRow; empty: boolean; gone: () => void }) {
   const [title, setTitle] = useState(course.title)
   const [remove, setRemove] = useState(false)
@@ -416,7 +409,6 @@ function ThisCourse({ course, empty, gone }: { course: CourseRow; empty: boolean
   )
 }
 
-/** The owner's instructions, read by every chapter's Director: ready lines to paste with a click, then edited freely. */
 function Instructions({ k, v }: { k: CourseRow; v: View }) {
   const [text, setText] = useState(v.instructions)
   const [saved, setSaved] = useState(v.instructions)
@@ -445,12 +437,66 @@ function Instructions({ k, v }: { k: CourseRow; v: View }) {
   )
 }
 
-type Tab = "chapters" | "instructions" | "voice" | "style" | "music"
+type Tab = "chapters" | "languages" | "instructions" | "voice" | "style" | "music"
 
-/** The course: its chapters, and what they share: voice, brand, finish, music. */
-export function CoursePage({ course, chapters: rows, open, add, gone }: { course: CourseRow; chapters: ChapterRow[]; open: (id: string) => void; add: () => void; gone: () => void }) {
-  const [tab, setTab] = useState<Tab>("chapters")
-  const chapters = rows.filter((r) => r.kind !== "promo")
+function Languages({ course, every, all, see }: { course: CourseRow; every: ChapterRow[]; all?: LanguageRow[]; see: (code: string) => void }) {
+  const [adding, setAdding] = useState("")
+  const { busy, error, run } = useAction()
+  const save = (languages: string[]) => run("Saving…", () => post("/api/course/languages", { course: course.id, languages }))
+  const count = (code: string) => every.filter((r) => r.kind !== "promo" && (r.language ?? course.languages[0]) === code).length
+  const free = (all ?? []).filter((l) => !course.languages.includes(l.code))
+  return (
+    <div class="card">
+      <p class="muted">
+        A course can be made in one language or in several. Each chapter and story is made in one of them: choose the language at the top to see and
+        add the chapters in it. A chapter in one language need not exist in the others.
+      </p>
+      <div class="lang-list">
+        {course.languages.map((code, i) => (
+          <div class="lang-line">
+            <button class="link" onClick={() => see(code)} title="See the course in this language">
+              <b>{languageLabel(code, all)}</b>
+            </button>
+            {i === 0 ? <span class="pill">main</span> : <button class="link small" disabled={!!busy} onClick={() => save([code, ...course.languages.filter((c) => c !== code)])}>Make it the main language</button>}
+            <span class="muted small">
+              {count(code)} chapter{count(code) === 1 ? "" : "s"} and stories
+            </span>
+            {course.languages.length > 1 && !count(code) && (
+              <button class="trash" title={`Take ${languageLabel(code, all)} out of the course`} disabled={!!busy} onClick={() => save(course.languages.filter((c) => c !== code))}>
+                <Icon name="trash" size={15} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <div class="actions">
+        <span class="select">
+          <select value={adding} onChange={(e) => setAdding((e.target as HTMLSelectElement).value)}>
+            <option value="">Add a language…</option>
+            {["India", "World"].map((g) => (
+              <optgroup label={g}>
+                {free.filter((l) => l.group === g).map((l) => (
+                  <option value={l.code}>{languageLabel(l.code, all)}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </span>
+        <button class="btn btn-small" disabled={!adding || !!busy} onClick={() => (save([...course.languages, adding]), setAdding(""))}>
+          <Icon name="plus" size={12} /> Add
+        </button>
+        {busy && <span class="busy">{busy}</span>}
+      </div>
+      {error && <Notice tone="bad">{error}</Notice>}
+    </div>
+  )
+}
+
+export function CoursePage({ course, chapters: rows, every = rows, view, languages, see, first, open, add, addStory, gone }: { course: CourseRow; chapters: ChapterRow[]; every?: ChapterRow[]; view: string; languages?: LanguageRow[]; see: (code: string) => void; first?: Tab; open: (id: string) => void; add: () => void; addStory: () => void; gone: () => void }) {
+  const [tab, setTab] = useState<Tab>(first ?? "chapters")
+  const elsewhere = course.languages.filter((c) => c !== view).map((c) => ({ c, n: every.filter((r) => r.kind !== "promo" && (r.language ?? course.languages[0]) === c).length })).filter((x) => x.n)
+  const chapters = rows.filter((r) => !r.kind)
+  const stories = rows.filter((r) => r.kind === "story")
   const promo = rows.find((r) => r.kind === "promo")
   const { data: v, error } = useLive<View>(`/api/identity?course=${encodeURIComponent(course.id)}`, 15000)
   return (
@@ -464,6 +510,7 @@ export function CoursePage({ course, chapters: rows, open, add, gone }: { course
       <Seg
         items={[
           ["chapters", "Chapters"],
+          ["languages", "Languages"],
           ["instructions", "Instructions"],
           ["voice", "Voice"],
           ["style", "Graphics"],
@@ -473,13 +520,32 @@ export function CoursePage({ course, chapters: rows, open, add, gone }: { course
         pick={setTab}
       />
       <div class="settings-body">
-        {tab === "chapters" ? (
+        {tab === "languages" ? (
+          <Languages course={course} every={every} all={languages} see={see} />
+        ) : tab === "chapters" ? (
           <>
+            {(course.languages.length > 1 || elsewhere.length > 0) && (
+              <p class="muted small lang-note">
+                {`In ${languageLabel(view, languages)}.`}
+                {elsewhere.map((x) => (
+                  <>
+                    {" "}
+                    <button class="link small" onClick={() => see(x.c)}>
+                      {x.n} in {languageLabel(x.c, languages)}
+                    </button>
+                  </>
+                ))}
+              </p>
+            )}
             <Chapters chapters={chapters} open={open} add={add} />
             <h2 class="tab-section">
               Promo <small class="muted">one video for the whole course</small>
             </h2>
             <Promo course={course} promo={promo} open={open} any={chapters.length > 0} />
+            <h2 class="tab-section">
+              Stories <small class="muted">short films beside the chapters: for children, the public or a reel</small>
+            </h2>
+            <Chapters chapters={stories} open={open} add={addStory} story />
             <ThisCourse key={course.id} course={course} empty={!chapters.length} gone={gone} />
           </>
         ) : error ? (

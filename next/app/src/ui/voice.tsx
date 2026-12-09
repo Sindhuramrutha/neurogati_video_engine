@@ -1,5 +1,3 @@
-// The course's Voice setup: where the voice is made (on this machine, free; or in the cloud, on your key), every
-// voice of the chosen engine with a sample to hear, the pace, and how it speaks (for the engines that take it).
 import { useState } from "preact/hooks"
 import { Icon, Notice, post, useAction, useLive, type CourseRow } from "./kit.tsx"
 
@@ -10,6 +8,8 @@ interface Voice {
   accent?: string
   language?: string
   about?: string
+  preview?: { name: string; from: "made" | "provider" }
+  fetchable?: boolean
 }
 interface Engine {
   id: string
@@ -19,7 +19,6 @@ interface Engine {
   needs?: string
   styled?: boolean
   ready: boolean
-  /** What this machine lacks for it (a local engine too big for its graphics card). */
   warning?: string
   voices: Voice[]
 }
@@ -32,10 +31,106 @@ interface Choice {
 
 const teacher = "A calm, warm teacher explaining clearly"
 
-// one player for every sample, so a new one stops the last
 const player = typeof Audio === "undefined" ? undefined : new Audio()
 
-/** Plays a voice's sample, making it first if it was never made (a few seconds; longer the first time an engine runs). */
+function PreviewButton({ engine, voice, canMake }: { engine: Engine; voice: Voice; canMake: boolean }) {
+  const { busy, error, run } = useAction()
+  const [made, setMade] = useState<Voice["preview"]>()
+  const kept = voice.preview ?? made
+  if (!kept && !canMake) return <span class="muted small">{engine.warning ? "no sample on this machine" : "no sample yet"}</span>
+  const play = () =>
+    run("…", async () => {
+      const p = kept ?? (await post<NonNullable<Voice["preview"]>>("/api/voice/preview", { engine: engine.id, voice: voice.id }))
+      setMade(p)
+      if (!player) return
+      player.src = `/api/voice/sample-file?name=${encodeURIComponent(p.name)}`
+      await player.play()
+    })
+  const theirs = kept?.from === "provider"
+  return (
+    <>
+      <button
+        class="btn btn-small sample"
+        disabled={!!busy}
+        onClick={play}
+        title={error ?? (theirs ? `${engine.name}'s own sample of this voice: its own words and manner` : kept ? "Hear this voice" : "Make this voice's sample (once; kept from then on)")}
+      >
+        {busy ? <span class="spinner" /> : <Icon name="play" size={12} />} {busy ? (kept ? "…" : "Making…") : kept ? "Play" : "Make sample"}
+      </button>
+      {theirs && <span class="fact">{engine.name}'s sample</span>}
+      {error && <span class="error small">{error}</span>}
+    </>
+  )
+}
+
+interface Cost {
+  usd: number
+  plan?: string
+}
+interface EngineCost {
+  perMinute?: number
+  perThousandChars?: number
+  free?: string
+  basis: string
+  source: string
+  checked: string
+  hour: Cost
+  chapter?: Cost
+  whole?: Cost
+}
+interface Costs {
+  course: { chapters: number; written: number; chars: number; minutes: number; measured: boolean }
+  engines: Record<string, EngineCost>
+}
+
+const usd = (n: number) => (n < 1 ? `$${n.toFixed(2)}` : n < 100 ? `$${n.toFixed(1)}` : `$${Math.round(n).toLocaleString("en-US")}`)
+const hours = (m: number) => (m < 90 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} h`)
+
+function CostCard({ k, engine }: { k: CourseRow; engine: Engine }) {
+  const { data } = useLive<Costs>(`/api/voice/costs?course=${encodeURIComponent(k.id)}`, 300000)
+  if (engine.where === "local") return <p class="muted small cost-line">{engine.name} costs nothing: it runs on this machine.</p>
+  const c = data?.engines[engine.id]
+  if (!data || !c) return null
+  const { course } = data
+  const chapterMinutes = course.minutes / Math.max(1, course.written)
+  const rows: [string, Cost | undefined][] = [
+    ["An hour of video", c.hour],
+    [`An average chapter (${hours(chapterMinutes)})`, c.chapter],
+    [`This whole course (${course.chapters} chapter${course.chapters === 1 ? "" : "s"}, about ${hours(chapterMinutes * course.chapters)})`, c.whole],
+  ]
+  return (
+    <div class="cost">
+      <div class="card-row">
+        <h3 class="group">What {engine.name} would cost</h3>
+        <span class="spacer" />
+        <span class="mono small">{c.perMinute !== undefined ? `${usd(c.perMinute)} a minute of voice` : `${usd(c.perThousandChars ?? 0)} per 1,000 characters`}</span>
+      </div>
+      <table class="cost-table">
+        {rows
+          .filter(([, v]) => v)
+          .map(([what, v]) => (
+            <tr>
+              <td>{what}</td>
+              <td class="mono">{usd(v!.usd)}</td>
+              <td class="muted small">{v!.plan ? `fits the ${v!.plan}` : ""}</td>
+            </tr>
+          ))}
+      </table>
+      <p class="muted small">
+        {c.basis} {c.free ? `${c.free} ` : ""}A scene spoken again (its script changed, or a new voice) is paid again: a chapter usually needs some remakes, so allow more than this.
+        {course.measured
+          ? ` Measured from this course's own scripts (${course.written} of ${course.chapters} chapters written, ${Math.round(course.chars / 1000).toLocaleString("en-US")}k characters).`
+          : " Reckoned at a teaching pace (about 780 characters a minute): this course has no scripts yet."}{" "}
+        Prices checked {c.checked};{" "}
+        <a href={c.source} target="_blank" rel="noreferrer">
+          the provider's page
+        </a>{" "}
+        has today's.
+      </p>
+    </div>
+  )
+}
+
 function SampleButton({ choice }: { choice: Choice }) {
   const { busy, error, run } = useAction()
   const play = () =>
@@ -47,8 +142,8 @@ function SampleButton({ choice }: { choice: Choice }) {
     })
   return (
     <>
-      <button class="btn btn-small sample" disabled={!!busy} onClick={play} title={error ?? "Hear this voice"}>
-        {busy ? <span class="spinner" /> : <Icon name="play" size={12} />} {busy ? "Making…" : "Sample"}
+      <button class="btn btn-small sample" disabled={!!busy} onClick={play} title={error ?? "Hear this voice as the course will sound: its pace, pauses and manner"}>
+        {busy ? <span class="spinner" /> : <Icon name="play" size={12} />} {busy ? "Making…" : "Hear it"}
       </button>
       {error && <span class="error small">{error}</span>}
     </>
@@ -112,8 +207,9 @@ export function VoiceSetup({ k, current }: { k: CourseRow; current: Choice }) {
           </div>
         </div>
         {engine.warning && <Notice tone="bad">{engine.warning}</Notice>}
+        <CostCard k={k} engine={engine} />
         {!engine.ready ? (
-          <p class="muted">Add your {engine.name} key in Settings → Keys to use and hear these voices.</p>
+          <p class="muted">Add your {engine.name} key in Settings → Keys to use these voices.{engine.voices.some((v) => v.preview) ? ` Until then, play ${engine.name}'s own samples.` : ""}</p>
         ) : !engine.voices.length ? (
           <p class="muted">No voices found in your {engine.name} account.</p>
         ) : null}
@@ -133,7 +229,7 @@ export function VoiceSetup({ k, current }: { k: CourseRow; current: Choice }) {
                 </div>
                 {v.about && <small class="muted">{v.about}</small>}
                 <div class="voice-actions">
-                  {engine.ready && <SampleButton choice={{ ...choice, engine: engine.id, voice: v.id }} />}
+                  <PreviewButton engine={engine} voice={v} canMake={(engine.ready && !engine.warning) || !!v.fetchable} />
                   <button class={`btn btn-small ${on ? "btn-ink" : ""}`} disabled={!engine.ready} onClick={() => setChoice({ ...choice, engine: engine.id, voice: v.id })}>
                     {on ? "Chosen" : "Choose"}
                   </button>

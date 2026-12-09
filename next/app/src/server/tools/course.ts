@@ -1,5 +1,3 @@
-// The course kit's tools (1 Dec): the course's world, its gallery of discoveries and its threads, to explore from and to
-// add to. A creative path between chapters, never a standard to meet (the owner).
 import fs from "node:fs"
 import path from "node:path"
 import { ownerWordsElsewhere, relatedInWords, relatedWork, sceneId } from "../../../../engine/src/sharing.ts"
@@ -39,7 +37,6 @@ export const courseTools: Tool[] = [
       for (const f of found) {
         const kept = path.join(f.chapter, ".director", "looks", sceneId(f.scene), "sheet.jpg")
         const made = path.join(f.chapter, "compositions", sceneId(f.scene), "scene.html")
-        // a sheet older than the scene would show work that is no longer there
         const fresh = fs.existsSync(kept) && fs.statSync(kept).mtimeMs >= fs.statSync(made).mtimeMs
         const which = `${path.basename(f.chapter)}, scene ${f.scene}`
         try {

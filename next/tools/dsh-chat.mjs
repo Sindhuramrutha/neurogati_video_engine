@@ -1,12 +1,3 @@
-// DeepSeek Harness as a chapter's Director, in the chapter's terminal (the owner, 22 Nov). dsh ships no terminal chat
-// (only a web app, one-shot runs and ACP, the Agent Client Protocol), so this is the chat: it starts `dsh --profile
-// acp` in the chapter's folder with the app's settings for a Director (next/config/dsh.patch.yml: the app's tools in, its
-// own goals and sub-agents out), opens (or resumes) a session there, and talks to it: your lines go in, its answer
-// streams out, each tool it uses is shown as a line. It acts without asking (as the other Directors do: the chapter is
-// its workshop). After each step it says what the step took from the DeepSeek account (also .director/dsh-cost.jsonl).
-// Esc stops what it is doing; Ctrl+C twice, or /exit, closes.
-//   node next/tools/dsh-chat.mjs [--continue]          (from the chapter's folder; the app types it, agents.ts)
-// Its data (sessions, settings) stays in the project: .rt/dsh/. The DeepSeek key comes in DEEPSEEK_API_KEY.
 import { spawn } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
@@ -41,7 +32,6 @@ const readJson = (file) => {
 }
 const has = (...p) => fs.existsSync(path.join(chapter, ...p))
 
-// the app's tools for this chapter, from the .mcp.json the app keeps in its folder
 const tools = readJson(path.join(chapter, ".mcp.json"))?.mcpServers?.explainer
 
 if (!fs.existsSync(dshBin)) {
@@ -52,21 +42,12 @@ if (!tools) {
   console.error(red("The app's tools for this chapter were not found (.mcp.json): open the chapter from the app."))
   process.exit(1)
 }
-// the key the owner saved in Settings > Agents, read from the app's key store when the terminal did not get it (23 Nov:
-// a terminal opened before the key was saved had none, and DeepSeek answered 401); never printed, never written here
 if (!process.env.DEEPSEEK_API_KEY) {
   const keys = readJson(path.join(chapter, "..", "..", "..", "runtime-data", "app", "keys.json"))
   if (keys?.["agent:deepseek"]) process.env.DEEPSEEK_API_KEY = keys["agent:deepseek"]
 }
 if (!process.env.DEEPSEEK_API_KEY) out(dim("No DeepSeek API key is set (Settings > Agents): it will answer only if dsh has one of its own.\n"))
 
-// the model follows the work (the owner, 23 Nov: "a high model for the Director, a low one for the scenes"), and what
-// each can do: DeepSeek's Pro is the stronger but text-only, its Flash sees pictures.
-//   see     Flash looks at the source's pictures once, in a conversation of its own, and writes plan/pictures.md (Pro
-//           cannot look at them, nor go on with a conversation that holds pictures)
-//   think   Pro plans and writes the scripts
-//   build   once the scripts are approved, Flash builds the scenes and looks at its own frames; it stays, whatever is
-//           approved later, because from then on the conversation holds pictures
 const stage = () => {
   if (session?.sees || readJson(path.join(chapter, "plan", "stops.json"))?.scripts?.state === "approved") return "build"
   return !has("plan", "pictures.md") && !has("plan", "plan.json") && has("source", "pictures") ? "see" : "think"
@@ -76,7 +57,6 @@ const LOOK =
 const SEEN =
   "\n\n(You cannot see pictures on this model. plan/pictures.md holds exact notes on every one of the source's pictures, made by a model that can: read it whole before you plan. Once the scripts are approved the app moves you to a model that sees, to build the scenes.)"
 
-/** The DeepSeek account's balance in USD, so every step says what it cost. */
 async function balance() {
   try {
     const r = await fetch("https://api.deepseek.com/user/balance", {
@@ -98,11 +78,10 @@ const dsh = spawn(process.execPath, [dshBin, "--profile", "acp", "--patch", path
   windowsHide: true,
   env: {
     ...process.env,
-    DSH_HOME: process.env.DSH_HOME || path.join(repo, ".rt", "dsh"), // its sessions and settings in the project
+    DSH_HOME: process.env.DSH_HOME || path.join(repo, ".rt", "dsh"),
     DSH_TELEMETRY_DISABLED: "1",
-    // the chapter is its workshop, as for every Director: it writes, runs and checks without asking
     DSH_PERMISSION_MODE: process.env.DSH_PERMISSION_MODE || "danger-full-access",
-    EXPLAINER_TOOLS_COMMAND: tools.command, // read by dsh.patch.yml
+    EXPLAINER_TOOLS_COMMAND: tools.command,
     EXPLAINER_TOOLS_ARGS: JSON.stringify(tools.args ?? []),
   },
 })
@@ -123,7 +102,6 @@ const write = (s) => {
 const line = (s) => write(`${atLineStart ? "" : "\n"}${s}\n`)
 
 const client = {
-  // it asks before acting: the Director always may (the first "allow" option, "always" if there is one)
   async requestPermission(params) {
     const options = params.options ?? []
     const pick = options.find((o) => o.kind === "allow_always") ?? options.find((o) => o.kind === "allow_once") ?? options[0]
@@ -167,7 +145,6 @@ dsh.on("exit", (code) => {
   process.exit(code ?? 1)
 })
 
-// the app's tools are in dsh.patch.yml and not in the session's own list, where each call is cut at 60 seconds
 const keep = () => fs.writeFileSync(sessionFile, JSON.stringify({ sessionId: session.sessionId, sees: session.sees, started: new Date().toISOString() }, null, 2))
 async function fresh() {
   const r = await connection.newSession({ cwd: chapter, mcpServers: [] })
@@ -198,23 +175,18 @@ try {
   process.exit(1)
 }
 
-// the session's settings (dsh 0.2: "model", offered in groups by provider, and "reasoning_effort"): each a list of
-// choices, by name; a model's value is its [provider, model] pair as text
 const setting = (category) => (session.configOptions ?? []).find((o) => o.category === category || o.id === category)
 const choices = (o) => (o?.options ?? []).flatMap((c) => (Array.isArray(c.options) ? c.options : [c]))
 const nameOf = (o) => choices(o).find((c) => c.value === o?.currentValue)?.name ?? o?.currentValue
 let model = setting("model")
 let effort = setting("thought_level") ?? setting("reasoning_effort")
 
-// the model for where the chapter stands (stage, above), unless the owner chose one with /model; looked at again every
-// half minute, also while it works, so approving the scripts moves it to the builder by itself
 let chosenByOwner = false
 const WHY = { see: "it can look at the pictures", think: "it plans and writes the scripts", build: "it builds the scenes and looks at them" }
 async function follow(say) {
   if (!model || chosenByOwner || looking) return
   const at = stage()
   const kind = at === "think" ? "pro" : "flash"
-  // the newest of that kind: the account's list comes after the built-in fallback (deepseek-v4-flash, then DeepSeek-V4.1-Flash)
   const pick = choices(model).findLast((c) => c.name.toLowerCase().includes(kind))
   if (!pick) return
   if (pick.value !== model.currentValue) {
@@ -233,7 +205,6 @@ async function follow(say) {
     moved = say
   }
 }
-// approved while it waits: the builder is told to go on (23 Nov: it was moved to Flash and then waited for a word)
 let moved = false
 const GO_ON = "The app moved you to the model that sees pictures: the scripts are approved and the voice is being made. Call chapter_status and carry on: build the scenes, each when its voice is ready (wait in long waits, never polling every few seconds)."
 await follow(false)
@@ -248,8 +219,6 @@ setInterval(() => {
 }, 10_000).unref()
 
 line(`${bold("DeepSeek Harness")} ${dim(`· ${session.resumed ? "the last conversation, resumed" : "a new conversation"}${model ? ` · ${nameOf(model)}` : ""}${effort ? `, effort ${nameOf(effort)}` : ""} · the app's tools: connected`)}`)
-// What it costs. DeepSeek takes a step's price from the account some minutes late (23 Nov: the plan's $0.29 showed as
-// $0.11 at its end), so the balance is looked at each minute too, and a charge is told when it comes.
 const opened = await balance()
 let account = opened
 async function charge(seconds) {
@@ -268,8 +237,6 @@ async function charge(seconds) {
 setInterval(() => void charge(), 60_000).unref()
 if (opened !== undefined) line(dim(`DeepSeek balance ${usd(opened)}`))
 line(dim("Esc stops what it is doing · /model and /effort show or change them · /exit (or Ctrl+C twice) closes"))
-// A resumed chat says where the chapter stands: its earlier words are gone from the screen (23 Nov: after a restart the
-// owner saw an empty chat and did not know it waited for them).
 if (session.resumed) {
   const waiting = Object.entries(readJson(path.join(chapter, "plan", "stops.json")) ?? {}).filter(([, s]) => s.state === "waiting")
   const title = (id) => (id.startsWith("section-") ? `section ${id.slice(8)}'s video` : `the ${id}`)
@@ -286,7 +253,6 @@ const rl = readline.createInterface({ input: process.stdin, output: process.stdo
 readline.emitKeypressEvents(process.stdin, rl)
 const queue = []
 
-/** One step, with what it took from the account. */
 async function turn(text) {
   turnStart = heard = Date.now()
   let stopped = false
@@ -313,7 +279,7 @@ async function send(text) {
     await turn(LOOK)
     looking = false
     if (has("plan", "pictures.md")) {
-      await fresh() // the planner's own conversation, without the pictures it cannot read
+      await fresh()
       model = setting("model")
       effort = setting("thought_level") ?? setting("reasoning_effort")
       await follow(true)
@@ -345,7 +311,7 @@ async function command(text) {
     try {
       await connection.setSessionConfigOption({ sessionId: session.sessionId, configId: o.id, value: pick.value })
       o.currentValue = pick.value
-      if (name === "model") chosenByOwner = true // the owner's choice holds; the app no longer moves it
+      if (name === "model") chosenByOwner = true
       line(dim(`The ${name} is now ${pick.name}.`))
     } catch (e) {
       line(red(`The ${name} was not changed: ${e?.message ?? e}`))
@@ -372,8 +338,6 @@ function said(text) {
   void send(text)
 }
 
-// a message of several lines, pasted or sent by the app (between bracketed-paste marks), arrives as lines a moment
-// apart: it is one message
 let lines = []
 let pending
 rl.on("line", (raw) => {

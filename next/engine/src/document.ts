@@ -1,8 +1,3 @@
-// Splitting a Word document into parts at its top headings (27 Nov: a whole course in one .docx, "it needs divisions on
-// the basis of modules"): one .docx per part, each a whole Word file with the original's styles, numbering, equations,
-// tables and pictures, and only the pictures its own part shows. The top level is the highest heading the document
-// uses (a document whose top headings are Heading 2 is cut at Heading 2). What comes before the first top heading
-// (a title page, a table of contents) is its own part, "front".
 import fs from "node:fs"
 import path from "node:path"
 import { DOMParser, XMLSerializer, type Document as XmlDocument, type Element as XmlElement } from "@xmldom/xmldom"
@@ -15,15 +10,11 @@ const serialise = (doc: XmlDocument) => new XMLSerializer().serializeToString(do
 const kids = (el: XmlElement) => Array.from(el.childNodes).filter((n): n is XmlElement => n.nodeType === 1)
 
 export interface Part {
-  /** Its top heading, as written ("Module 3 — Functions and Graphs"); "front" for what comes before the first. */
   title: string
-  /** The file written. */
   file: string
-  /** Body paragraphs and tables in it. */
   blocks: number
 }
 
-/** The heading level of each paragraph style (from its name: "heading 1", "Heading 2", "Title" is not a heading). */
 function headingLevels(styles: XmlDocument | null) {
   const level = new Map<string, number>()
   for (const s of styles ? Array.from(styles.getElementsByTagNameNS(W, "style")) : []) {
@@ -43,7 +34,6 @@ const paragraphStyle = (p: XmlElement) => {
 const textOf = (el: XmlElement) => Array.from(el.getElementsByTagNameNS(W, "t")).map((t) => t.textContent ?? "").join("").trim()
 const safeName = (s: string) => s.replace(/[—–]/g, "-").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").replace(/\s+/g, " ").trim().slice(0, 80)
 
-/** Writes one .docx per top-level part of `file` into `outDir`; returns the parts in order. */
 export async function splitDocument(file: string, outDir: string): Promise<Part[]> {
   const original = await fs.promises.readFile(file)
   const first = await JSZip.loadAsync(original)
@@ -59,7 +49,6 @@ export async function splitDocument(file: string, outDir: string): Promise<Part[
   if (!used.length) throw new Error(`${path.basename(file)} has no headings to divide it by`)
   const top = Math.min(...used)
 
-  // the runs of body elements, each from one top heading to the next
   const runs: { title: string; items: XmlElement[] }[] = []
   for (const e of content) {
     if (levelOf(e) === top) runs.push({ title: textOf(e), items: [e] })
@@ -81,7 +70,6 @@ export async function splitDocument(file: string, outDir: string): Promise<Part[
     const xml = serialise(copy)
     zip.file("word/document.xml", xml)
 
-    // pictures, links and embedded objects this part no longer points at go, so each file is only as large as it needs
     const relsName = "word/_rels/document.xml.rels"
     const rels = parse(await zip.file(relsName)!.async("string"))
     const ids = new Set(Array.from(xml.matchAll(/r:(?:id|embed|link|pict)="([^"]+)"/g), (m) => m[1]))

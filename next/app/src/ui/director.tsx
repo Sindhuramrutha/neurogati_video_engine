@@ -1,6 +1,3 @@
-// The Director step: a plain terminal in the chapter's folder (21 Nov, the owner's choice: "just put a simple terminal
-// here"), with a button for each agent on this machine that opens it there, and Esc. The agent's screen streams in,
-// the owner's keys stream out.
 import { FitAddon } from "@xterm/addon-fit"
 import { Terminal } from "@xterm/xterm"
 import { useEffect, useRef, useState } from "preact/hooks"
@@ -12,16 +9,12 @@ interface Agent {
   found: boolean
 }
 
-/** The agents on this machine, each opened in the terminal with one click; and Esc, to stop what one is doing. */
 function AgentBar({ c, more }: { c: Chapter; more: () => void }) {
   const id = c.id
   const { data: agents } = useLive<Agent[]>("/api/agents", 60000)
   const { busy, error, run } = useAction()
-  // continue the agent's last conversation in this chapter, or start a new one (the owner, 21 Nov: "where is the
-  // button for a fresh start")
   const [how, setHow] = useState<"continue" | "fresh">("continue")
   const menu = useRef<HTMLDetailsElement>(null)
-  // with a fresh start, the chapter's past work may go too: a clean board for the new Director
   const [clear, setClear] = useState(false)
   const open = (a: Agent) =>
     run("…", async () => {
@@ -40,7 +33,6 @@ function AgentBar({ c, more }: { c: Chapter; more: () => void }) {
       setClear(false)
       setIntention("")
     })
-  // the owner's first words, given with the start (27 Nov): where this chapter is going, in their own words
   const starting = how === "fresh" || c.stage === "new" || c.stage === "source"
   const [intention, setIntention] = useState("")
   return (
@@ -67,7 +59,6 @@ function AgentBar({ c, more }: { c: Chapter; more: () => void }) {
           <input type="checkbox" checked={clear} onChange={(e) => setClear((e.target as HTMLInputElement).checked)} /> and clear the past work (cannot be undone)
         </label>
       )}
-      {/* the agents in one dropdown (30 Nov, the owner: "pls have a dropdown for them") */}
       <details class="menu" ref={menu}>
         <summary class={`btn btn-small ${how === "continue" ? "" : "btn-accent"}`}>
           <Icon name="play" size={11} /> {how === "fresh" ? "Start an agent" : "Open an agent"} ▾
@@ -124,7 +115,6 @@ function AgentBar({ c, more }: { c: Chapter; more: () => void }) {
   )
 }
 
-/** Said when the app, not the owner, opened this Director: it was working when the app closed, and goes on (30 Nov). */
 function Reopened({ c }: { c: Chapter }) {
   const { busy, error, run } = useAction()
   const r = c.reopened!
@@ -170,20 +160,17 @@ export function DirectorPage({ c, more }: { c: Chapter; more: () => void }) {
         sendSize()
       }
       ws.onmessage = (m) => term.write(String(m.data))
-      ws.onclose = () => !closed && setTimeout(connect, 1500) // the app restarted: open it again
+      ws.onclose = () => !closed && setTimeout(connect, 1500)
     }
     connect()
     term.onData((data) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: "keys", data })))
-    // copy and paste as in any Windows window (23 Nov: Ctrl+V went to the agent as a control key, so nothing could be
-    // pasted): Ctrl+V pastes; Ctrl+C copies what is selected, and with nothing selected still goes to the agent; a
-    // right click does the one or the other
     const copy = () => {
       void navigator.clipboard.writeText(term.getSelection())
       term.clearSelection()
     }
     term.attachCustomKeyEventHandler((e) => {
       const key = e.key.toLowerCase()
-      if ((e.ctrlKey && !e.altKey && key === "v") || (e.shiftKey && key === "insert")) return false // the page's own paste
+      if ((e.ctrlKey && !e.altKey && key === "v") || (e.shiftKey && key === "insert")) return false
       if (e.ctrlKey && !e.altKey && key === "c" && term.hasSelection()) {
         if (e.type === "keydown") {
           e.preventDefault()
@@ -206,13 +193,11 @@ export function DirectorPage({ c, more }: { c: Chapter; more: () => void }) {
         fit.fit()
         sendSize()
       } catch {
-        /* not laid out yet */
       }
     }
     const watch = new ResizeObserver(resize)
     watch.observe(box.current!)
     resize()
-    // measured again once its typeface has come: a cell's size changes with it
     void document.fonts.ready.then(resize)
     term.focus()
     return () => {
@@ -227,8 +212,6 @@ export function DirectorPage({ c, more }: { c: Chapter; more: () => void }) {
     <div class="term-page">
       <AgentBar c={c} more={more} />
       {c.reopened && <Reopened c={c} />}
-      {/* the terminal sits in a box of its own, without padding: measured on the framed box (padding counted in its height),
-          it took a row or two more than there was room for, and its last lines were cut off (26 Nov) */}
       <div class="term">
         <div class="term-screen" ref={box} />
       </div>

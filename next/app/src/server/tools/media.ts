@@ -1,5 +1,3 @@
-// The tools for making a scene: the course's identity, the structure blocks, real pictures, AI images, diagrams and
-// charts, and the eyes (frames at the cues).
 import { factsInWords, factsOf } from "../facts.ts"
 import { describeIdentity, readIdentity } from "../../../../engine/src/identity.ts"
 import { scenes } from "../../../../engine/src/chapter.ts"
@@ -81,8 +79,6 @@ export const mediaTools: Tool[] = [
       const lines = r.shown.map((s, i) => `${i + 1}. id ${s.candidate.id}: "${s.candidate.title}"${s.candidate.author ? `, ${s.candidate.author}` : ""}. ${s.candidate.source}, ${s.candidate.licence}.`)
       const head = `${r.shown.length} candidate(s) for "${a.subject}" (sources: ${(a.sources as string[] | undefined)?.join(", ") ?? pictureSources().join(", ")}).${r.errors.length ? ` Not answering: ${r.errors.join("; ")}.` : ""}`
       if (!r.shown.length) return head
-      // all of them on one contact sheet, left to right, top to bottom: one picture to read, not one per candidate
-      // (21 Nov: eight full pictures a search filled the Director's memory)
       const contact = await sheet(r.shown.map((s) => s.file), path.join(workFolder(chapter, "finds"), `${safeName(String(a.subject))}.jpg`), 4, 220)
       return [{ type: "text", text: `${head}\nOn the sheet, left to right, top to bottom:\n${lines.join("\n")}` }, imageContent(contact)] as Content[]
     },
@@ -119,10 +115,14 @@ export const mediaTools: Tool[] = [
   {
     name: "make_image",
     description:
-      "Makes one image with an AI generator from a description and keeps it in a scene's assets/ (PNG). Describe what to show, its style (in the course's look) and its framing; for a background, say it fills the whole frame, edge to edge, with no frame, border, mount or paper edge drawn round it (a style word like “an old plate” or “on paper” draws one). The app removes a free generator's stamp itself. NEVER a real person, a real artwork or a recognisable real thing: those are only shown as their real pictures (find_pictures). Paid generators only after the owner agreed.",
-    input: schema({ generator: { type: "string" }, prompt: { type: "string" }, scene: { type: "integer" }, name: { type: "string" }, size: { type: "string", enum: ["landscape", "portrait", "square"] } }, ["size"]),
+      "Makes one image with an AI generator from a description and keeps it in a scene's assets/ (PNG). Describe what to show, its style (in the course's look) and its framing; for a background, say it fills the whole frame, edge to edge, with no frame, border, mount or paper edge drawn round it (a style word like “an old plate” or “on paper” draws one). The app removes a free generator's stamp itself. NEVER a real person, a real artwork or a recognisable real thing: those are only shown as their real pictures (find_pictures). Paid generators only after the owner agreed. `references`: up to 3 or 4 pictures of the chapter (paths from the chapter, e.g. a character's sheet) the new one is made from, so a character stays itself from scene to scene: say in the prompt what to keep from each (\"the farmer of the first picture, same face, clothes and colours\"); cloudflare, gemini and openai (not yet tried here) take them.",
+    input: schema(
+      { generator: { type: "string" }, prompt: { type: "string" }, scene: { type: "integer" }, name: { type: "string" }, size: { type: "string", enum: ["landscape", "portrait", "square"] }, references: { type: "array", items: { type: "string" } } },
+      ["size", "references"],
+    ),
     async run(chapter, a) {
-      const r = await makeImage(chapter, String(a.generator), String(a.prompt), (a.size as Size) ?? "landscape", sceneOf(chapter, a.scene), String(a.name))
+      const refs = Array.isArray(a.references) ? (a.references as unknown[]).map(String) : []
+      const r = await makeImage(chapter, String(a.generator), String(a.prompt), (a.size as Size) ?? "landscape", sceneOf(chapter, a.scene), String(a.name), refs)
       return [{ type: "text", text: `Made with ${r.generator}${r.dollars ? ` (about $${r.dollars})` : ""}: ${r.file}. Look at it:` }, imageContent(r.look)]
     },
   },
@@ -195,17 +195,18 @@ export const mediaTools: Tool[] = [
       const lookDir = path.join(chapter, "plan", "look")
       const frames = fs.existsSync(lookDir) ? fs.readdirSync(lookDir).filter((f) => /^frame-.*\.(png|jpe?g)$/i.test(f)).sort().map((f) => path.join(lookDir, f)) : []
       const work = workFolder(chapter, "looks", "standard")
-      if (frames.length) {
-        said.push(`The style frames (plan/look/, ${readStops(chapter).look?.state === "approved" ? "approved by the owner" : "not approved yet"}): ${frames.map((f) => path.basename(f)).join(", ")}.`)
-        out.push(imageContent(await sheet(frames, path.join(work, "frames.jpg"), Math.min(3, frames.length), 480)))
-      }
-      // the scenes the owner has approved (their sections' stops), else the pilot: the first scene built
       const plan = readPlan(chapter)
       const stops = readStops(chapter)
       const built = (n: number) => fs.existsSync(path.join(sceneFolder(chapter, n), "scene.html")) && fs.existsSync(path.join(sceneFolder(chapter, n), "cues.json"))
       const approved = (plan?.sections ?? []).filter((s) => stops[`section-${s.n}`]?.state === "approved").flatMap((s) => s.scenes.map((x) => x.n)).filter(built)
+      if (frames.length && !approved.length) {
+        const newest = Math.max(0, ...fs.readdirSync(lookDir).filter((f) => !/^frame-/i.test(f) && /\.(png|jpe?g|html|md)$/i.test(f)).map((f) => fs.statSync(path.join(lookDir, f)).mtimeMs))
+        const old = frames.filter((f) => fs.statSync(f).mtimeMs < newest - 10 * 60_000).map((f) => path.basename(f))
+        said.push(`The style frames (plan/look/, ${stops.look?.state === "approved" ? "approved by the owner" : "not approved yet"}): ${frames.map((f) => path.basename(f)).join(", ")}.`)
+        if (old.length) said.push(`${old.join(", ")} ${old.length > 1 ? "are" : "is"} older than the look's latest work in plan/look/: if the look changed since, make ${old.length > 1 ? "them" : "it"} again in the look the owner chose, or delete ${old.length > 1 ? "them" : "it"}, so the standard is not a look left behind.`)
+        out.push(imageContent(await sheet(frames, path.join(work, "frames.jpg"), Math.min(3, frames.length), 480)))
+      }
       const pilot = scenes(chapter).find(built)
-      // two of them: the first, and the latest (so the standard is the whole of what stands, not only its opening)
       const shown = [...new Set(approved.length ? [approved[0]!, approved[approved.length - 1]!] : pilot ? [pilot] : [])]
       for (const n of shown) {
         const r = await lookAtScene(chapter, n).catch(() => undefined)
@@ -225,13 +226,9 @@ export const mediaTools: Tool[] = [
       const scene = sceneOf(chapter, a.scene)
       const at = a.at as number[] | undefined
       const r = await lookAtScene(chapter, scene, at)
-      // what is plainly broken is known while the scene is built, and mended there: never left for anyone to find. Faults
-      // only (it will not play; it cannot be read): how good the scene is, the Director judges by looking (27 Nov)
-      // first, what went wrong while it played just now (an error in its code, a file not there, no timeline): the truth
       const played = [...(playing.get(`${chapter}|${scene}`) ?? [])]
       const [linted, right] = at?.length ? [[] as string[], ""] : await Promise.all([breaksOf(chapter, scene), factsOf(chapter, [scene]).then(factsInWords, () => "")])
       const breaks = [...played, ...linted]
-      // a browser keeps about sixteen WebGL surfaces on a page and empties the oldest without a word
       const gl = surfaces.get(`${chapter}|${scene}`) ?? 0
       if (gl > 12) breaks.push(`it opens ${gl} WebGL surfaces (R.gl, three.js, a shader each): a browser keeps about 16 and silently empties the oldest, so some of its grounds will be blank. Draw several on one surface, or bake the ones that do not move`)
       const broken = [breaks.length ? `It will not play as it is written:\n${breaks.map((b) => `- ${b}`).join("\n")}` : "", right ? `It cannot be read as it is (measured):\n${right}` : ""].filter(Boolean).join("\n")

@@ -1,8 +1,3 @@
-// The film's sound track, mixed straight from its sound root by HyperFrames' own mixer (6 Dec, the owner: "why after all
-// the scenes are processed it takes a lot of time"): the same voices, music, sounds, volumes and automation, without a
-// browser playing the whole film at one frame a second (20 to 30 minutes for a long chapter; this takes a minute or two).
-//   node mix-sound.mjs <chapter folder> <sound root .html> <out .m4a> <seconds>
-// Prints a JSON line { ok, failures } and exits 0 when the mix is whole.
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"

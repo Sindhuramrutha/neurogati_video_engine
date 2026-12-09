@@ -1,7 +1,3 @@
-// The owner's words to the Director, from the app's pages (24 Nov, the owner: "type a message note and send it to the
-// agent in the Director, which will automatically have the time stamp and section detail; show the actual details which
-// will be sent"; and "where even is the approve button"). A note is kept (notes.json), the Director is told at once, or
-// when an agent is next open; a decision at a stop the same.
 import { shareOwnerWords } from "./studio.ts"
 import fs from "node:fs"
 import path from "node:path"
@@ -16,12 +12,10 @@ import { addNote } from "./video.ts"
 export interface Where {
   section?: number
   title?: string
-  /** Seconds into the section's video, or the whole one. */
   at?: number
   scene?: number
   sceneTitle?: string
   sceneAt?: number
-  /** The last cue before that moment, and what the voice is saying there. */
   cue?: string
   words?: string
 }
@@ -29,7 +23,6 @@ export interface Where {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`
 const pad = (n: number) => String(n).padStart(2, "0")
 
-/** What the voice says around a moment of a scene. */
 function saying(chapter: string, scene: number, at: number) {
   const file = path.join(chapter, "assets", "voice", `scene-${pad(scene)}.words.json`)
   if (!fs.existsSync(file)) return undefined
@@ -42,7 +35,6 @@ function saying(chapter: string, scene: number, at: number) {
   }
 }
 
-/** Where a moment is: in a section as it is now (the owner watches it live), or in the whole video. */
 export function where(chapter: string, section?: number, at?: number): Where {
   const plan = readPlan(chapter)
   const sec = plan?.sections.find((s) => s.n === section)
@@ -72,7 +64,6 @@ export function where(chapter: string, section?: number, at?: number): Where {
   return out
 }
 
-/** The message a note becomes: what comes before the owner's words, and after them. */
 export function message(w: Where, whole: boolean, id = "…") {
   const place = [
     w.section ? `section ${w.section}${w.title ? `, "${w.title}"` : ""}` : whole ? "the whole video" : "the chapter",
@@ -86,7 +77,6 @@ export function message(w: Where, whole: boolean, id = "…") {
   }
 }
 
-/** Keeps the owner's note and gives it to the Director (and their words to the course's other Directors). A section it is on is no longer "ready": changes are asked. */
 export function sendNote(chapter: string, text: string, section?: number, at?: number, whole = false) {
   if (!text.trim()) throw new Error("the note is empty")
   const w = where(chapter, section, at)
@@ -101,13 +91,11 @@ export function sendNote(chapter: string, text: string, section?: number, at?: n
 
 const what = (stop: string) => (stop === "plan" ? "the plan" : stop === "scripts" ? "the scripts" : stop === "look" ? "the look" : stop === "thumbnail" ? "the thumbnail" : `section ${stop.slice(8)}`)
 
-/** The owner's decision at a stop, from the app's button. */
 export function decideHere(chapter: string, stop: string, yes: boolean, words = "") {
   if (!validStop(stop)) throw new Error(`no such stop: ${stop}`)
   const said = words.trim()
   const r = decide(chapter, stop, yes, said)
   if (!yes) shareOwnerWords(chapter, said, what(stop))
-  // Claude Code, when the look is approved, starts a new conversation for the building and is told its job there
   if (yes && stop === "look" && agentState(chapter).name === "Claude Code") return r
   const next = !yes
     ? `Make the changes, then ask the stop again.`
@@ -124,7 +112,6 @@ export function decideHere(chapter: string, stop: string, yes: boolean, words = 
   return r
 }
 
-/** An approval taken back: the stop waits for the owner again. */
 export function takeBack(chapter: string, stop: string) {
   if (!validStop(stop)) throw new Error(`no such stop: ${stop}`)
   return askAgain(chapter, stop)

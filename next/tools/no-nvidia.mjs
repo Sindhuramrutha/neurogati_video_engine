@@ -1,6 +1,3 @@
-// Loaded into HyperFrames (by tools/hyperframes-gate.mjs): nothing in it may run nvidia-smi. Each time it opened Chrome
-// it asked the NVIDIA card's memory that way, which woke the card; its driver then hung and Windows crashed (23 Nov).
-// Without an answer it sizes itself from the RAM, as on any machine without an NVIDIA card.
 import cp from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 

@@ -1,8 +1,3 @@
-// A chapter's plan (plan item 27), as the Director writes it through the app's tools:
-//   plan/plan.json                  the learners, and every section with its scenes (the record the tools read)
-//   plan/plan.md                    the same, for people to read
-//   compositions/scene-NN/content.md  each scene's share of the source, in the source's own words
-// Scenes are numbered through the whole chapter (01, 02, ...); a section holds a run of them.
 import fs from "node:fs"
 import path from "node:path"
 import { scenes } from "./chapter.ts"
@@ -25,7 +20,6 @@ export interface Plan {
   sections: Section[]
 }
 
-/** What the Director sends: sections, each with scenes and their content (numbers are given by the app). */
 export interface PlanInput {
   learners: string
   sections: { title: string; purpose: string; scenes: { title: string; direction: string; content: string }[] }[]
@@ -37,15 +31,8 @@ export function readPlan(chapter: string): Plan | undefined {
   return fs.existsSync(planFile(chapter)) ? readJson<Plan>(planFile(chapter)) : undefined
 }
 
-/** The section a scene belongs to. */
 export const sectionOf = (plan: Plan, scene: number) => plan.sections.find((s) => s.scenes.some((x) => x.n === scene))
 
-/**
- * Writes the plan, checked: at least one section, every section with a title, a purpose and scenes, every scene
- * with a title, a direction and its content. Scenes are numbered from 1 through the chapter. Scene folders beyond
- * the new plan go when they hold only an earlier plan's excerpt; any holding work are refused: the Director must say so
- * to the owner, who removes them.
- */
 export function writePlan(chapter: string, input: PlanInput): Plan & { changed: number[] } {
   const problems: string[] = []
   if (!input.learners?.trim()) problems.push("learners: who the video is for, 2-3 lines")
@@ -60,8 +47,6 @@ export function writePlan(chapter: string, input: PlanInput): Plan & { changed: 
   })
   if (problems.length) throw new Error(`the plan is not complete:\n- ${problems.join("\n- ")}`)
   const total = input.sections.reduce((t, s) => t + s.scenes.length, 0)
-  // a scene folder beyond the new plan that holds only the plan's own excerpt (an earlier plan, nothing made from it
-  // yet) goes quietly; one that holds work (a concept, a script, a voice, a build) needs the owner's word
   const planOnly = (n: number) => fs.readdirSync(sceneFolder(chapter, n)).every((f) => f === "content.md")
   for (const n of scenes(chapter).filter((n) => n > total && planOnly(n))) fs.rmSync(sceneFolder(chapter, n), { recursive: true, force: true })
   const extra = scenes(chapter).filter((n) => n > total)
@@ -72,8 +57,6 @@ export function writePlan(chapter: string, input: PlanInput): Plan & { changed: 
     )
 
   let n = 0
-  // a scene that holds work (a concept, a script, a voice, a build) and now gets a different share of the source: its
-  // work no longer matches (a scene put in before it shifts every number after it). Said back, never silent.
   const changed: number[] = []
   const plan: Plan = {
     learners: input.learners.trim(),

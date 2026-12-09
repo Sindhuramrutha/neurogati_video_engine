@@ -1,7 +1,3 @@
-// The AI image suite (plan item 27): free and paid generators the Director chooses between, asking the owner once
-// per chapter which to use, and before paid images with an estimate. Each image is saved in a scene's assets/; each
-// paid one is written to the chapter's spending (.director/spend.jsonl). Models and prices: next/config/media.json.
-// Never a real person: the tool's description says so, and a real person or work is only ever their real picture.
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -23,14 +19,17 @@ const bytes = async (url: string, init: RequestInit = {}) => Buffer.from(await (
 const json = async <T,>(url: string, body: unknown, headers: Record<string, string>) =>
   (await (await get(url, {}, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }, 180000)).json()) as T
 
-type Make = (s: Service, prompt: string, size: Size) => Promise<Buffer>
+export interface Reference {
+  data: Buffer
+  mime: string
+}
+type Make = (s: Service, prompt: string, size: Size, refs: readonly Reference[]) => Promise<Buffer>
+export const takesReferences: Record<string, number> = { gemini: 3, openai: 4, cloudflare: 4 }
 
-/** How much taller a free Pollinations picture is asked for: the strip its stamp sits in, cut off after. */
 const STAMP = 1.07
 
 const makers: Record<string, Make> = {
-  /** Cloudflare Workers AI (24 Nov): 10,000 free units a day. Its key is the account's id and a token: "id:token". */
-  async cloudflare(s, prompt, size) {
+  async cloudflare(s, prompt, size, refs) {
     const [account = "", token = ""] = need("cloudflare").split(":")
     if (!account || !token) throw new Error('the Cloudflare key is the account id and an API token, as "id:token"')
     const [w, h] = pixels[size]
@@ -38,6 +37,7 @@ const makers: Record<string, Make> = {
     form.append("prompt", prompt)
     form.append("width", String(Math.round(w / 16) * 16))
     form.append("height", String(Math.round(h / 16) * 16))
+    refs.forEach((r, i) => form.append(`input_image_${i}`, new Blob([new Uint8Array(r.data)], { type: r.mime }), `ref-${i}.${r.mime.endsWith("png") ? "png" : "jpg"}`))
     const reply = await get(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${s.model}`, {}, { method: "POST", body: form, headers: { authorization: `Bearer ${token}` } }, 180000)
     const r = (await reply.json()) as { result?: { image?: string }; image?: string }
     const b64 = r.result?.image ?? r.image
@@ -46,8 +46,6 @@ const makers: Record<string, Make> = {
   },
   async pollinations(s, prompt, size) {
     const [w, h] = pixels[size]
-    // the free tier stamps "pollinations.ai" in the bottom corner whatever nologo says (22 Nov: the Director cropped
-    // every picture by hand): asked 7% taller, the strip with the stamp is cut off, so the picture has its own shape
     const own = key("pollinations")
     if (own) return bytes(`https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?model=${encodeURIComponent(s.model ?? "flux")}&width=${w}&height=${h}`, { headers: { authorization: `Bearer ${own}` } })
     const raw = await bytes(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${Math.round(h * STAMP)}&model=${encodeURIComponent(s.model ?? "flux")}&nologo=true&private=true`)
@@ -60,17 +58,29 @@ const makers: Record<string, Make> = {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   },
-  async gemini(s, prompt, size) {
+  async gemini(s, prompt, size, refs) {
     const r = await json<{ candidates?: { content?: { parts?: { inlineData?: { data?: string } }[] } }[] }>(
       `https://generativelanguage.googleapis.com/v1beta/models/${s.model}:generateContent`,
-      { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: ratio[size] } } },
+      { contents: [{ parts: [...refs.map((x) => ({ inlineData: { mimeType: x.mime, data: x.data.toString("base64") } })), { text: prompt }] }], generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: ratio[size] } } },
       { "x-goog-api-key": need("gemini") },
     )
     const data = r.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data
     if (!data) throw new Error("Gemini sent no image (it may have refused the description)")
     return Buffer.from(data, "base64")
   },
-  async openai(s, prompt, size) {
+  async openai(s, prompt, size, refs) {
+    if (refs.length) {
+      const form = new FormData()
+      form.append("model", s.model ?? "gpt-image-1")
+      form.append("prompt", prompt)
+      form.append("size", openaiSize[size])
+      if (s.quality) form.append("quality", s.quality)
+      refs.forEach((x, i) => form.append("image[]", new Blob([new Uint8Array(x.data)], { type: x.mime }), `ref-${i}.${x.mime.endsWith("png") ? "png" : "jpg"}`))
+      const reply = await get("https://api.openai.com/v1/images/edits", {}, { method: "POST", body: form, headers: { authorization: `Bearer ${need("openai")}` } }, 180000)
+      const data = ((await reply.json()) as { data?: { b64_json?: string }[] }).data?.[0]?.b64_json
+      if (!data) throw new Error("OpenAI sent no image")
+      return Buffer.from(data, "base64")
+    }
     const r = await json<{ data?: { b64_json?: string }[] }>("https://api.openai.com/v1/images/generations", { model: s.model, prompt, size: openaiSize[size], n: 1, ...(s.quality ? { quality: s.quality } : {}) }, { authorization: `Bearer ${need("openai")}` })
     const data = r.data?.[0]?.b64_json
     if (!data) throw new Error("OpenAI sent no image")
@@ -101,7 +111,6 @@ const makers: Record<string, Make> = {
   },
 }
 
-/** Every generator with whether it can be used now (its key set, when it needs one). */
 export const generators = () => media().generators.map((g) => ({ ...g, ready: !g.key || !!key(g.id) }))
 
 export function estimate(generator: string, count: number) {
@@ -110,14 +119,16 @@ export function estimate(generator: string, count: number) {
   return { generator: g.name, model: g.model, count, dollars: Math.round((g.price ?? 0) * count * 100) / 100, free: !g.price }
 }
 
-/** Makes one image and keeps it in the scene's assets/ (PNG, and a small JPEG for looking at). */
-export async function makeImage(chapter: string, generator: string, prompt: string, size: Size, scene: number, name: string) {
+export async function makeImage(chapter: string, generator: string, prompt: string, size: Size, scene: number, name: string, references: readonly string[] = []) {
   const g = media().generators.find((x) => x.id === generator)
   if (!g) throw new Error(`no generator ${generator}: ${media().generators.map((x) => x.id).join(", ")}`)
   const make = makers[g.id]
   if (!make) throw new Error(`${g.name} is listed but not built in`)
-  // a paid or keyed service with fallback keys: the next is tried when one is refused or out of credit
-  const image = g.key ? await withKeys(g.id, () => make(g, prompt, size)) : await make(g, prompt, size)
+  const refs = references.map((r) => referenceOf(chapter, r))
+  if (refs.length && !takesReferences[g.id])
+    throw new Error(`${g.name} makes no picture from references: ${Object.keys(takesReferences).join(", ")} do`)
+  if (refs.length > (takesReferences[g.id] ?? 0)) throw new Error(`${g.name} takes at most ${takesReferences[g.id]} references`)
+  const image = g.key ? await withKeys(g.id, () => make(g, prompt, size, refs)) : await make(g, prompt, size, refs)
   const file = path.join(sceneAssets(chapter, scene), `${safeName(name)}.png`)
   fs.writeFileSync(file, image)
   if (g.price) addSpend(chapter, { generator: g.id, model: g.model ?? "", images: 1, dollars: g.price, scene })
@@ -127,9 +138,16 @@ export async function makeImage(chapter: string, generator: string, prompt: stri
   return { file: rel, look, dollars: g.price ?? 0, generator: g.name }
 }
 
-/** A picture's subject cut out of its background (HyperFrames' local model, free, on this machine): a PNG with a
- *  transparent ground beside it, for the near layers of a parallax background. Works best on a clear subject on a
- *  plain ground (ask make_image for "on a plain white background"). */
+function referenceOf(chapter: string, picture: string): Reference {
+  const file = path.resolve(chapter, picture.replace(/\\/g, "/").replace(/^\.\//, ""))
+  if (!file.startsWith(path.resolve(chapter) + path.sep) || !fs.existsSync(file)) throw new Error(`no picture ${picture} in the chapter`)
+  if (!/\.(png|jpe?g|webp)$/i.test(file)) throw new Error(`${picture}: a reference is a PNG, JPEG or WebP`)
+  const data = fs.readFileSync(file)
+  const mime = /\.png$/i.test(file) ? "image/png" : /\.webp$/i.test(file) ? "image/webp" : "image/jpeg"
+  if (data.length > 4 * 2 ** 20) throw new Error(`${picture} is over 4 MB: send a smaller copy`)
+  return { data, mime }
+}
+
 export async function cutOut(chapter: string, scene: number, picture: string) {
   const clean = picture.replace(/\\/g, "/").replace(/^\.\//, "")
   const from = [path.join(sceneAssets(chapter, scene), "..", clean), path.join(chapter, clean)].find((f) => path.resolve(f).startsWith(path.resolve(chapter)) && fs.existsSync(f))

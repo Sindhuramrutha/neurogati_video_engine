@@ -1,41 +1,48 @@
-// What every page of the app builds from: the chapter's shape as the server sends it, reading and acting on the
-// server, and the common pieces (icons, empty states, notices, choices, markdown).
 import katex from "katex"
 import { marked } from "marked"
 import type { ComponentChildren } from "preact"
 import { useEffect, useState } from "preact/hooks"
-
-/* ---- what the server sends ------------------------------------------------------------- */
 
 export type Stage = "content" | "concept" | "script" | "voice" | "built" | "reviewed"
 export interface CourseRow {
   id: string
   title: string
   chapters: number
+  stories?: number
+  promo?: boolean
+  languages: string[]
+}
+export const courseHolds = (k: CourseRow) =>
+  [k.chapters ? `${k.chapters} chapter${k.chapters === 1 ? "" : "s"}` : "", k.stories ? `${k.stories} stor${k.stories === 1 ? "y" : "ies"}` : "", k.promo ? "promo" : ""].filter(Boolean).join(" · ") || "empty"
+
+export interface LanguageRow {
+  code: string
+  name: string
+  native: string
+  group: string
+}
+export const languageLabel = (code: string, all?: LanguageRow[]) => {
+  const l = all?.find((x) => x.code === code)
+  return !l ? code : l.native === l.name ? l.name : `${l.name} · ${l.native}`
 }
 export interface ChapterRow {
   id: string
   courseId: string
   course: string
   name: string
-  /** "promo": the course's promo (4 Dec), not a chapter */
-  kind?: "promo"
-  /** its thumbnail, when made (6 Dec: the course's thumbnails seen side by side) */
+  kind?: "promo" | "story"
+  language?: string
   thumbnail?: { file: string; at: string } | null
   stage: string
   scenes: number
   minutes: number
-  /** the stops that wait for the owner, and what is going on */
   waiting: string[]
   agent: AgentState
   making: number
   voicing: boolean
-  /** scenes built, beside the stage (which is the least-made scene's) */
   built?: number
-  /** a Director the app opened again by itself after it restarted */
   reopened?: { at: string; agent: string }
 }
-/** What is open in a chapter's terminal. */
 export interface AgentState {
   name?: string
   working?: boolean
@@ -48,7 +55,6 @@ export interface Scene {
   n: number
   title?: string
   stage: Stage
-  /** the Director's direction for the scene, from the plan */
   direction?: string
   content?: string
   concept?: string
@@ -57,9 +63,7 @@ export interface Scene {
   review?: string
   seconds?: number
   cues: number
-  /** what it is made of, once built: lines of code, movements, pictures */
   made?: { lines: number; movements: number; pictures: number }
-  /** its build: the files in its folder besides its words (paths inside the folder) */
   files?: { path: string; bytes: number; unused?: boolean }[]
 }
 export interface Stop {
@@ -101,18 +105,12 @@ export interface Chapter {
   sections: Section[]
   scenes: Scene[]
   videos: string[]
-  /** What the Inspector (code) found in each section's video. */
-  /** the newest whole video: what changed since it was made */
   whole?: { at: string; from: string; changed: string[] }
   stops: Record<string, Stop>
   voicing?: { running: boolean; done: number[]; waiting: number[]; speaking?: number[]; failed: { scene: number; error: string }[] }
-  /** scenes spoken in another voice than the course's now */
   respeak?: number[]
-  /** scenes whose script changed since they were spoken */
   rewritten?: number[]
   render?: { running: boolean; quality: string; started: string; ended?: string; file?: string; error?: string; done?: number; of?: number; step?: "sound" | "joining" }
-  /** Sections' videos: the one there is (`at`, `stale`, what `changed`), also while a newer one is made or has failed;
-   *  `before`: the version before it, for the owner still watching it. */
   previews: Record<
     string,
     {
@@ -134,7 +132,6 @@ export interface Chapter {
   deepseek: number
   agent: AgentState
   reopened?: { at: string; agent: string }
-  /** every full video, newest first */
   minutes: number
   renders?: { file: string; at: string; started?: string; quality: string; size?: string; sizeMb: number; seconds?: number; scenes?: number }[]
 }
@@ -144,14 +141,11 @@ export interface Settings {
   slideRange?: [number, number]
 }
 
-/* ---- the server -------------------------------------------------------------------------- */
-
 export const get = async <T,>(url: string): Promise<T> => {
   const r = await fetch(url)
   if (!r.ok) throw new Error((await r.json()).error ?? r.statusText)
   return r.json()
 }
-/** An action (POST); the engine does the work. */
 export const post = async <T,>(url: string, body: unknown): Promise<T> => {
   const r = await fetch(url, {
     method: "POST",
@@ -163,7 +157,6 @@ export const post = async <T,>(url: string, body: unknown): Promise<T> => {
   return data
 }
 
-/** A button's work: busy while it runs, its error kept to show. */
 export function useAction() {
   const [busy, setBusy] = useState<string>()
   const [error, setError] = useState<string>()
@@ -181,7 +174,6 @@ export function useAction() {
   return { busy, error, run }
 }
 
-/** What is on disk, read again every few seconds. */
 export function useLive<T>(url: string | undefined, every = 5000) {
   const [data, setData] = useState<T>()
   const [error, setError] = useState<string>()
@@ -190,8 +182,6 @@ export function useLive<T>(url: string | undefined, every = 5000) {
     let alive = true
     let last = ""
     let loading = false
-    // drawn again only when something changed (the chapter came every 5 s and redrew every page), and never a second
-    // request while one is still on its way
     const load = () => {
       if (loading) return
       loading = true
@@ -217,13 +207,8 @@ export function useLive<T>(url: string | undefined, every = 5000) {
   return { data, error }
 }
 
-/* ---- words ------------------------------------------------------------------------------- */
-
 export const fileUrl = (id: string, p: string, name?: string) => `/file?id=${encodeURIComponent(id)}&path=${encodeURIComponent(p)}${name ? `&name=${encodeURIComponent(name)}` : ""}`
-/** A chapter's thumbnail as it is saved: "Chapter 2 - The Evolving Brain - thumbnail.png" (6 Dec). */
 export const thumbnailName = (chapter: string, file: string) => `${chapter.replace(/[\\/:*?"<>|]+/g, " -").replace(/\s+/g, " ").trim()} - thumbnail.${file.split(".").pop()}`
-// equations, as the reader writes them ($…$ in a line, $$…$$ on their own), drawn with KaTeX (27 Nov: they showed as
-// flat text). A $ opens only before a non-space and closes only after one, not before a digit: "$5 and $10" stays text.
 const tex = (s: string, display: boolean) => {
   try {
     return katex.renderToString(s, { displayMode: display, throwOnError: false, strict: false })
@@ -256,7 +241,6 @@ marked.use({
   ],
 })
 export const md = (text?: string) => ({ __html: text ? (marked.parse(text, { async: false }) as string) : "" })
-/** The source's picture marks ("[picture: pictures/x.png -- 978 x 1460 px]") as the pictures themselves. */
 export const withPictures = (id: string, text: string) =>
   text.replace(/\[picture: ([^\]\s]+)(?: -- [^\]]*)?\]/g, (_, file: string) => `![](${fileUrl(id, `source/${file}`)})`)
 export const clock = (s?: number) => {
@@ -264,15 +248,12 @@ export const clock = (s?: number) => {
   const t = Math.round(s)
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`
 }
-/** How long ago, in a word or two. */
 export const ago = (iso?: string) => {
   if (!iso) return ""
   const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000))
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`
 }
-/** A moment as a date and time: "24 Nov, 09:44". */
 export const when = (iso?: string) => (iso ? new Date(iso).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")
-/** Asks before something is deleted for good: the word DELETE is typed. */
 export function DeleteDialog({ title, what, act, close }: { title: string; what: string; act: () => Promise<unknown>; close: () => void }) {
   const [typed, setTyped] = useState("")
   const { busy, error, run } = useAction()
@@ -305,9 +286,7 @@ export function DeleteDialog({ title, what, act, close }: { title: string; what:
   )
 }
 
-/** A stop's name, as the owner knows it. */
 export const stopName = (stop: string) => (stop === "plan" ? "The plan" : stop === "scripts" ? "The scripts" : stop === "look" ? "The look" : stop === "thumbnail" ? "The thumbnail" : `Section ${stop.slice(8)}`)
-/** What an agent is doing, in a few words. */
 export const agentLine = (a?: AgentState) =>
   !a?.name ? "No agent is open" : a.limit ? `${a.name} stopped at its usage limit (until ${a.limit})` : a.asking ? `${a.name} asks you something` : a.working ? `${a.name} is working` : a.quiet ? `${a.name} has done nothing for ${a.quiet >= 120 ? `${Math.floor(a.quiet / 60)} h` : `${a.quiet} min`}` : `${a.name} is open`
 export const stageLabel: Record<string, string> = {
@@ -321,8 +300,6 @@ export const stageLabel: Record<string, string> = {
   reviewed: "reviewed",
   video: "video",
 }
-
-/* ---- pieces ------------------------------------------------------------------------------ */
 
 const paths = {
   identity: `<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>`,
@@ -368,8 +345,6 @@ export function Icon({ name, size = 16, stroke = 2 }: { name: IconName; size?: n
   )
 }
 
-/** A page's band (the old app's stage head): its icon, its title, where it stands in one line, and its own actions.
- *  It wears the page's colour (--accent). */
 export function Band({ icon, eyebrow, title, line, children }: { icon: IconName; eyebrow?: string; title: string; line?: ComponentChildren; children?: ComponentChildren }) {
   return (
     <header class="band">
@@ -386,7 +361,6 @@ export function Band({ icon, eyebrow, title, line, children }: { icon: IconName;
   )
 }
 
-/** Nothing here yet: what would be here, and how it gets made. */
 export function Empty({ title, icon, children }: { title: string; icon?: IconName; children?: ComponentChildren }) {
   return (
     <div class="empty">
@@ -405,7 +379,6 @@ export function Notice({ tone, children }: { tone: "ok" | "warn" | "bad"; childr
   return <div class={`notice ${tone}`}>{children}</div>
 }
 
-/** A row of choices, one on (the parts of a layer, a scene's files). */
 export function Seg<T extends string>({ items, on, pick, disabled }: { items: [T, string][]; on: T; pick: (k: T) => void; disabled?: (k: T) => boolean }) {
   return (
     <div class="seg">

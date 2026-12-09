@@ -1,13 +1,10 @@
-// Where every picture a chapter shows comes from (2 Dec: a found picture was credited, but not the crops, cut-outs and
-// plates made from it: most pictures on screen had no record, and the film is to be published).
 import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { readCredits, type Credit } from "./common.ts"
 
-const PICTURE = /compositions\/[\w-]+\/(?:[\w.-]+\/)*[\w.-]+?\.(?:jpe?g|png|webp|svg|gif|mp4|webm)/g
+const PICTURE = /(?:compositions\/[\w-]+\/|(?<![\w/.-])assets\/)(?:[\w.-]+\/)*[\w.-]+?\.(?:jpe?g|png|webp|svg|gif|mp4|webm)/g
 
-/** The pictures the chapter's built scenes show, with the scenes that show them. */
 export function picturesShown(chapter: string): Map<string, number[]> {
   const shown = new Map<string, number[]>()
   const all = path.join(chapter, "compositions")
@@ -17,6 +14,7 @@ export function picturesShown(chapter: string): Map<string, number[]> {
       const file = path.join(all, d, f)
       if (!fs.existsSync(file)) continue
       for (const m of new Set(fs.readFileSync(file, "utf8").match(PICTURE) ?? [])) {
+        if (m.startsWith("assets/") && !fs.existsSync(path.join(chapter, m))) continue
         const at = shown.get(m) ?? []
         const n = Number(d.slice(6))
         if (!at.includes(n)) shown.set(m, [...at, n])
@@ -28,7 +26,19 @@ export function picturesShown(chapter: string): Map<string, number[]> {
 
 const print = (file: string) => crypto.createHash("sha1").update(fs.readFileSync(file)).digest("hex")
 
-/** Each shown picture with its credits: its own, or those of what it was made from. None: nobody recorded where it is from. */
+export function drawingsShown(chapter: string): Credit[] {
+  const all = path.join(chapter, "compositions")
+  if (!fs.existsSync(all)) return []
+  const text = fs
+    .readdirSync(all)
+    .filter((x) => /^scene-\d+$/.test(x))
+    .map((d) => path.join(all, d, "scene.html"))
+    .filter((f) => fs.existsSync(f))
+    .map((f) => fs.readFileSync(f, "utf8"))
+    .join("\n")
+  return readCredits(chapter).filter((c) => /\.js$/.test(c.file) && text.includes(path.basename(c.file)))
+}
+
 export function pictureSources(chapter: string) {
   const list = readCredits(chapter)
   const byFile = new Map(list.map((c) => [c.file, c]))

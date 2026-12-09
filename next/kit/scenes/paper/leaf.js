@@ -1,15 +1,3 @@
-/* leaf.js: pictures under a moving camera, and a leaf of paper on which the key lines are written in ink.
-   The app's scene-maker (next/kit/scenes) brings it into a chapter's compositions/_rig/ when the chapter has none.
-   DOM + GSAP. Load after gsap, before the scene's own script. Everything is a function of timeline time.
-   LF.style(look)                  injects the shared CSS once (fonts, plate, leaf materials, ink, stamp); look gives the
-                                   course's fonts and inks ({ head, body, ink, gold, red, blue, ngold, fonts: [...] }).
-   LF.deckle(el, side, seed)       gives an element a torn paper edge on one side ("left" | "right" | "top" | "bottom").
-   LF.camera(tl, el, W, H, box)    -> {at, set(t,[cx,cy,z]), move(t0,d,[cx,cy,z],[cx,cy,z],ease)}: put picture point (cx,cy)
-                                   at the centre of box {x,y,w,h} at zoom z, never past the picture's edge.
-   LF.write(tl, el, t, d)          ink writes left to right (clip wipe).
-   LF.lift(tl, els, t)             a group of lines lifts off the leaf.
-   LF.stamp(tl, el, t)             a rubber stamp pressed onto paper.
-   LF.draw(tl, path, t, d)         an SVG stroke drawn on (needs pathLength="1"). */
 (function () {
   if (window.LF) return;
   const LOOK = {
@@ -53,7 +41,6 @@
     s.textContent = css(Object.assign({}, LOOK, look || {}));
     document.head.appendChild(s);
   }
-  // seeded random: the same edge every frame and every render
   function rnd(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
   function deckle(el, side, seed, depth) {
     const r = rnd(seed || 3), d = depth || 2.2, n = 90, pts = [];

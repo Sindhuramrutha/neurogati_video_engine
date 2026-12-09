@@ -1,18 +1,22 @@
-// An input file as it really looks, as the old app showed it: a deck or a PDF one slide or page at a time, large,
-// with a strip of thumbnails down the side to move through it (and ← → keys); a Word document, Markdown or text as
-// a page to scroll. Drawn in the page from the file's own bytes; the viewers load only when a file is opened.
 import { useEffect, useRef, useState } from "preact/hooks"
 import { fileUrl, md, Notice } from "./kit.tsx"
 
-type Kind = "pptx" | "docx" | "pdf" | "md" | "txt"
+type Kind = "pptx" | "docx" | "pdf" | "md" | "txt" | "audio" | "video" | "picture" | "link"
+const AUDIO = ["mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "flac"]
+const VIDEO = ["mp4", "mov", "webm", "mkv", "avi", "m4v"]
+const PICTURE = ["png", "jpg", "jpeg", "webp", "gif", "svg"]
 export const kindOf = (file: string): Kind | undefined => {
-  const ext = file.split(".").pop()?.toLowerCase()
-  return ext === "pptx" || ext === "docx" || ext === "pdf" || ext === "md" ? ext : ext === "txt" ? "txt" : undefined
+  const ext = file.split(".").pop()?.toLowerCase() ?? ""
+  if (ext === "pptx" || ext === "docx" || ext === "pdf" || ext === "md" || ext === "txt") return ext
+  if (AUDIO.includes(ext)) return "audio"
+  if (VIDEO.includes(ext)) return "video"
+  if (PICTURE.includes(ext)) return "picture"
+  if (ext === "url" || ext === "webloc") return "link"
+  return undefined
 }
 
 const THUMB = 150
 
-/** A paged file: how many pages, how to show one large, and how to draw one small into a frame. */
 interface Paged {
   total: number
   show(index: number): Promise<void> | void
@@ -20,11 +24,9 @@ interface Paged {
   release(): void
 }
 
-// ---- a deck, through pptx-preview (its own "slide" mode, as the old app used it) ----------------------------
 async function openDeck(stage: HTMLElement, scratch: HTMLElement, bytes: ArrayBuffer): Promise<Paged> {
   const { init } = await import("pptx-preview")
   const width = Math.max(320, stage.clientWidth - 8)
-  // a generous height first: the deck's shape is not known until it is open
   const previewer = init(stage, { width, height: Math.round(width * 0.8), mode: "slide" }) as unknown as {
     preview(b: ArrayBuffer): Promise<void>
     slideCount?: number
@@ -36,11 +38,10 @@ async function openDeck(stage: HTMLElement, scratch: HTMLElement, bytes: ArrayBu
   }
   await previewer.preview(bytes)
   const fit = () => {
-    // the stage takes the slide's own height (no empty band under a 16:9 slide)
     const slide = stage.querySelector<HTMLElement>(".pptx-preview-slide-wrapper")
     const wrapper = stage.querySelector<HTMLElement>(".pptx-preview-wrapper")
     if (!slide || !wrapper) return
-    slide.style.top = "0" // the previewer centres the slide in its first, generous box
+    slide.style.top = "0"
     wrapper.style.height = `${slide.getBoundingClientRect().height}px`
     wrapper.style.background = "transparent"
   }
@@ -56,7 +57,6 @@ async function openDeck(stage: HTMLElement, scratch: HTMLElement, bytes: ArrayBu
       fit()
     },
     thumb(index, frame) {
-      // drawn small out of sight, then moved into its frame in the strip
       thumbs.renderSlide(index)
       const slide = scratch.querySelector<HTMLElement>(`.pptx-preview-slide-wrapper-${index}`)
       if (!slide) return
@@ -67,9 +67,8 @@ async function openDeck(stage: HTMLElement, scratch: HTMLElement, bytes: ArrayBu
   }
 }
 
-// ---- a PDF, through pdf.js ------------------------------------------------------------------------------------
 async function openPdf(stage: HTMLElement, bytes: ArrayBuffer): Promise<Paged> {
-  const pdfjs = await import("pdfjs-dist")
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs")
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs"
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes) }).promise
   const draw = async (index: number, width: number) => {
@@ -96,7 +95,6 @@ async function openPdf(stage: HTMLElement, bytes: ArrayBuffer): Promise<Paged> {
   }
 }
 
-/** A deck or a PDF: the large slide or page, the strip of thumbnails beside it, and ← → to move. */
 function PagedView({ id, input, kind }: { id: string; input: string; kind: "pptx" | "pdf" }) {
   const stage = useRef<HTMLDivElement>(null)
   const scratch = useRef<HTMLDivElement>(null)
@@ -125,7 +123,6 @@ function PagedView({ id, input, kind }: { id: string; input: string; kind: "pptx
         setTotal(p.total)
         if (kind === "pdf") await p.show(0)
         setState("ready")
-        // the thumbnails, one after another, without holding up the page (once the strip's frames are on the page)
         for (let tries = 0; alive && (strip.current?.children.length ?? 0) < p.total && tries < 50; tries++) await new Promise((r) => setTimeout(r, 20))
         for (let i = 0; i < p.total && alive; i++) {
           const frame = strip.current?.children[i] as HTMLElement | undefined
@@ -187,7 +184,6 @@ function PagedView({ id, input, kind }: { id: string; input: string; kind: "pptx
   )
 }
 
-/** A Word document, Markdown or text: one page to scroll. */
 function FlowView({ id, input, kind }: { id: string; input: string; kind: "docx" | "md" | "txt" }) {
   const box = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<"loading" | "ready" | string>("loading")
@@ -226,8 +222,56 @@ function FlowView({ id, input, kind }: { id: string; input: string; kind: "docx"
   )
 }
 
+function MediaView({ id, input, kind }: { id: string; input: string; kind: "audio" | "video" | "picture" }) {
+  const [failed, setFailed] = useState(false)
+  const src = fileUrl(id, input)
+  if (kind === "picture") return <img class="input-picture" src={src} alt={input.split("/").pop()} />
+  if (kind === "audio")
+    return (
+      <div class="input-media">
+        <audio controls preload="metadata" src={src} onError={() => setFailed(true)} style={{ width: "100%" }} />
+        {failed && <Notice tone="bad">This recording cannot be played here; the Director can still use it.</Notice>}
+      </div>
+    )
+  const base = input.split("/").pop()!.replace(/\.[^.]+$/, "")
+  return (
+    <div class="input-media">
+      {!failed && <video controls preload="metadata" src={src} onError={() => setFailed(true)} style={{ width: "100%", maxHeight: "70vh", background: "#000" }} />}
+      {failed && (
+        <>
+          <Notice tone="bad">This video's format cannot be played in the app; here are the stills taken from it when it was read.</Notice>
+          <div class="input-stills">
+            {[1, 2, 3, 4].map((n) => (
+              <img src={fileUrl(id, `source/pictures/${base}-still-${n}.jpg`)} onError={(e) => ((e.target as HTMLElement).style.display = "none")} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function LinkView({ id, input }: { id: string; input: string }) {
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    void fetch(fileUrl(id, input))
+      .then((r) => r.text())
+      .then((t) => setUrl(/URL=(\S+)/i.exec(t)?.[1] ?? /<string>([^<]+)<\/string>/.exec(t)?.[1] ?? ""))
+  }, [id, input])
+  if (url === undefined) return <p class="busy"><span class="spinner" /> Opening the file…</p>
+  return url ? (
+    <p>
+      A web page: <a href={url} target="_blank" rel="noreferrer">{url}</a>. Its text, as read, is in the input text below.
+    </p>
+  ) : (
+    <Notice tone="bad">No web address could be read in this file.</Notice>
+  )
+}
+
 export function InputViewer({ id, input }: { id: string; input: string }) {
   const kind = kindOf(input)
   if (!kind) return <p class="muted">This kind of file cannot be shown here.</p>
+  if (kind === "audio" || kind === "video" || kind === "picture") return <MediaView id={id} input={input} kind={kind} />
+  if (kind === "link") return <LinkView id={id} input={input} />
   return kind === "pptx" || kind === "pdf" ? <PagedView id={id} input={input} kind={kind} /> : <FlowView id={id} input={input} kind={kind} />
 }

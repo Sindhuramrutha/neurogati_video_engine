@@ -1,5 +1,4 @@
 {
-  "$comment": "The Director's models on Claude Code: think (plan, story, scripts, look) and build (boards, pictures, scenes, finishing). 25 Nov, measured on chapter 9: Opus built a scene of a different class for about $2.26; Sonnet's, beside it, was far below for about $1.25. Effort (how much it thinks at each step): high for thinking, medium for building (25 Nov, the owner; until then Claude Code's own, high, everywhere). newConversation: false (26 Nov, the owner: \"no restart of conversation after any scene\"): one conversation goes on, and the app tells it what comes next; true starts a new, short one for the building, every scenesPerConversation scenes and each section (cheaper: a long one is re-read at every step, but the Director then knows the earlier scenes only from its notes).",
   "think": "opus",
   "build": "opus",
   "thinkEffort": "high",

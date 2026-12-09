@@ -1,17 +1,26 @@
 {
-  "$comment": "How to get each service's key, shown on Settings > Keys (30 Nov, the owner: 'there should be proper instruction or even fields'). steps: what to do, in order. fields: a key made of parts, typed one part per field and saved joined by `join`; each part checked by `pattern` (a regular expression) before it is saved. check: a pattern the whole key is expected to match (a warning only when it does not, since services change their formats).",
   "openai": {
     "url": "https://platform.openai.com/api-keys",
-    "steps": ["Sign in at platform.openai.com.", "API keys → Create new secret key → copy it (it is shown once).", "The key works only while the account has credits: Settings → Billing."],
+    "steps": [
+      "Sign in at platform.openai.com.",
+      "API keys → Create new secret key → copy it (it is shown once).",
+      "The key works only while the account has credits: Settings → Billing."
+    ],
     "check": "^sk-"
   },
   "elevenlabs": {
     "url": "https://elevenlabs.io/app/settings/api-keys",
-    "steps": ["Sign in at elevenlabs.io.", "Settings → API Keys → Create API Key → copy it."]
+    "steps": [
+      "Sign in at elevenlabs.io.",
+      "Settings → API Keys → Create API Key → copy it."
+    ]
   },
   "gemini": {
     "url": "https://aistudio.google.com/apikey",
-    "steps": ["Sign in at aistudio.google.com with a Google account.", "Get API key → Create API key → copy it. The free tier needs no billing."],
+    "steps": [
+      "Sign in at aistudio.google.com with a Google account.",
+      "Get API key → Create API key → copy it. The free tier needs no billing."
+    ],
     "check": "^AIza"
   },
   "cloudflare": {
@@ -23,38 +32,72 @@
     ],
     "join": ":",
     "fields": [
-      { "label": "Account ID", "placeholder": "32 letters and numbers", "pattern": "^[0-9a-fA-F]{32}$", "wrong": "An account ID is exactly 32 letters (a to f) and numbers: copy it from the address bar after dash.cloudflare.com/." },
-      { "label": "API token", "placeholder": "the token (Workers AI template)", "pattern": "^\\S{30,}$", "wrong": "That does not look like a whole API token: copy it again with the copy button beside it." }
+      {
+        "label": "Account ID",
+        "placeholder": "32 letters and numbers",
+        "pattern": "^[0-9a-fA-F]{32}$",
+        "wrong": "An account ID is exactly 32 letters (a to f) and numbers: copy it from the address bar after dash.cloudflare.com/."
+      },
+      {
+        "label": "API token",
+        "placeholder": "the token (Workers AI template)",
+        "pattern": "^\\S{30,}$",
+        "wrong": "That does not look like a whole API token: copy it again with the copy button beside it."
+      }
     ]
   },
   "replicate": {
     "url": "https://replicate.com/account/api-tokens",
-    "steps": ["Sign in at replicate.com.", "Account → API tokens → Create token → copy it.", "Paid per image: add billing under Account → Billing."],
+    "steps": [
+      "Sign in at replicate.com.",
+      "Account → API tokens → Create token → copy it.",
+      "Paid per image: add billing under Account → Billing."
+    ],
     "check": "^r8_"
   },
   "fal": {
     "url": "https://fal.ai/dashboard/keys",
-    "steps": ["Sign in at fal.ai.", "Dashboard → Keys → Add key (scope API) → copy it.", "Paid per image: add credits under Billing."]
+    "steps": [
+      "Sign in at fal.ai.",
+      "Dashboard → Keys → Add key (scope API) → copy it.",
+      "Paid per image: add credits under Billing."
+    ]
   },
   "stability": {
     "url": "https://platform.stability.ai/account/keys",
-    "steps": ["Sign in at platform.stability.ai.", "Account → API Keys → copy the key.", "It works only while the account has credits: Account → Billing."],
+    "steps": [
+      "Sign in at platform.stability.ai.",
+      "Account → API Keys → copy the key.",
+      "It works only while the account has credits: Account → Billing."
+    ],
     "check": "^sk-"
   },
   "smithsonian": {
     "url": "https://api.data.gov/signup/",
-    "steps": ["Fill in the form at api.data.gov/signup (free).", "The key comes by email: paste it here."]
+    "steps": [
+      "Fill in the form at api.data.gov/signup (free).",
+      "The key comes by email: paste it here."
+    ]
   },
   "europeana": {
     "url": "https://pro.europeana.eu/pages/get-api",
-    "steps": ["Request a free key at pro.europeana.eu (Get API).", "The key comes by email: paste it here."]
+    "steps": [
+      "Request a free key at pro.europeana.eu (Get API).",
+      "The key comes by email: paste it here."
+    ]
   },
   "pexels": {
     "url": "https://www.pexels.com/api/",
-    "steps": ["Sign in at pexels.com.", "Pexels API → Your API Key (fill in the short form once) → copy the key."]
+    "steps": [
+      "Sign in at pexels.com.",
+      "Pexels API → Your API Key (fill in the short form once) → copy the key."
+    ]
   },
   "pixabay": {
     "url": "https://pixabay.com/api/docs/",
-    "steps": ["Sign in at pixabay.com.", "Open the API documentation page: your key is shown in the Parameters section, under key → copy it."]
+    "steps": [
+      "Sign in at pixabay.com.",
+      "Open the API documentation page: your key is shown in the Parameters section, under key → copy it."
+    ]
   }
 }

@@ -1,6 +1,3 @@
-// The app's text editor (CodeMirror): Markdown with its pictures in sight, as an editor shows them. A picture mark
-// ([picture: pictures/x.png -- 978 x 1460 px]) carries a small thumbnail at its line's end and opens to the picture
-// when the pointer rests on it; a script's cue marks ({skull-bumps}) stand out from the words that are spoken.
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { css } from "@codemirror/lang-css"
 import { html } from "@codemirror/lang-html"
@@ -46,7 +43,6 @@ class Thumb extends WidgetType {
   }
 }
 
-/** Thumbnails after picture marks, and the marks and cues set apart. */
 function marks(picture?: (file: string) => string) {
   const build = (view: EditorView) => {
     const b = new RangeSetBuilder<Decoration>()
@@ -82,7 +78,6 @@ function marks(picture?: (file: string) => string) {
   )
 }
 
-/** The picture under the pointer, larger. */
 const preview = (picture: (file: string) => string) =>
   hoverTooltip((view, pos) => {
     const line = view.state.doc.lineAt(pos)
@@ -109,7 +104,6 @@ const preview = (picture: (file: string) => string) =>
     return null
   })
 
-/** A Markdown editor: `picture` turns a mark's path into the picture's address, to show it. */
 export function MdEditor({ value, onChange, picture, rows = 24 }: { value: string; onChange: (text: string) => void; picture?: (file: string) => string; rows?: number }) {
   const box = useRef<HTMLDivElement>(null)
   const changed = useRef(onChange)
@@ -137,12 +131,9 @@ export function MdEditor({ value, onChange, picture, rows = 24 }: { value: strin
   return <div class="md-editor" ref={box} style={{ "--rows": rows }} />
 }
 
-/** The language of a scene's file, by its name. */
 const languageOf = (file: string) =>
   /\.html?$/i.test(file) ? html() : /\.css$/i.test(file) ? css() : /\.(m?js|ts)$/i.test(file) ? javascript() : /\.json$/i.test(file) ? json() : markdown()
 
-/** A code editor as VS Code shows code (the owner, 21 Nov): colours, line numbers, folding, matching brackets, Tab
- *  to indent; `onChange` gets every edit. Opened again when `file` changes. */
 export function CodeEditor({ file, value, onChange, readOnly = false }: { file: string; value: string; onChange: (text: string) => void; readOnly?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const changed = useRef(onChange)

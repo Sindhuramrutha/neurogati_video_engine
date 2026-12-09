@@ -1,13 +1,7 @@
-// The pieces a scene's designed graphics are made of, in the course's own hand: words written in, lines drawn on, the path
-// with medallions, a strip of paper under a full picture, a full sheet, a tag with its leader, a ring round a part.
-// Each returns html (and the timeline lines that move it) for a spec's `extra(K)`, which returns
-// { plate: {key: html}, over: html, leaf: html, css: string, js: [lines], sounds: [[t, name, volume]] }.
-// Carried over from Chapter 2 of Demystifying-the-Brain (plan/gen/kit.py, kit2.py, kit3.py, section_1.py, 1 Dec).
 import fs from "node:fs"
 import path from "node:path"
 import { pyRound, f2, f0, pyList } from "./clock.mjs"
 
-/** Width and height of a picture file (png, jpeg, webp, gif), read from its header. */
 export function imageSize(file) {
   const b = fs.readFileSync(file)
   if (b.readUInt32BE(0) === 0x89504e47) return [b.readUInt32BE(16), b.readUInt32BE(20)]
@@ -39,17 +33,12 @@ export function pieces(chapter, look) {
   const asset = (n, f) => `compositions/scene-${two(n)}/assets/${f}`
   const cueOf = (K, a) => (typeof a === "number" ? a : Array.isArray(a) ? K.t(a[0], a[1]) : K.t(a))
 
-  // ---------------- plates ----------------
-  /** A picture the camera moves over: start [cx, cy, zoom] in its pixels (or, with frac: true, fractions of it).
-   *  mode 'leaf' (the part of the frame beside the leaf) or 'full' (the whole frame, the leaf away). */
   function plate(n, src, start = [0.5, 0.5, 0.9], { marks = [], mode, frac = false } = {}) {
     const [w, h] = imageSize(path.join(chapter, "compositions", `scene-${two(n)}`, "assets", src))
     return { src, w, h, start, marks: [...marks], ...(mode ? { mode } : {}), ...(frac ? { frac: true } : {}) }
   }
   const plateFull = (n, src, start, opts = {}) => plate(n, src, start, { ...opts, mode: "full" })
 
-  // ---------------- small pieces ----------------
-  /** A line of text; x is its left edge (align left), centre (center) or right edge (right). */
   function txt(id, x, y, text, { size = 46, fam = "gar", italic = true, col = INK, weight = 400, align = "left", extra = "" } = {}) {
     const tx = { left: "0", center: "-50%", right: "-100%" }[align]
     return `<div id="${id}" style="position:absolute;left:${x}px;top:${y}px;transform:translateX(${tx});white-space:nowrap;` +
@@ -66,7 +55,6 @@ export function pieces(chapter, look) {
   const draw = (id, t, d = 1.0, ease = "power1.inOut") => `tl.set("#${id}", { opacity: 1 }, ${f2(t)}); LF.draw(tl, "#${id}", ${f2(t)}, ${f2(d)}, "${ease}");`
   const pop = (id, t, d = 1.0) =>
     `tl.fromTo("#${id}", { opacity: 0, scale: 0.88, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: ${d}, ease: "sine.out", immediateRender: false }, ${f2(t)});`
-  /** Moves an element along an SVG path (its centre on the line). */
   const along = (id, pathId, t, d, { ease = "power1.inOut", start = 0, end = 1 } = {}) =>
     `tl.set("#${id}", { opacity: 1 }, ${f2(t)}); tl.fromTo("#${id}", { motionPath: { path: "#${pathId}", align: "#${pathId}", alignOrigin: [0.5, 0.5], start: ${start}, end: ${start} } }, ` +
     `{ motionPath: { path: "#${pathId}", align: "#${pathId}", alignOrigin: [0.5, 0.5], start: ${start}, end: ${end} }, duration: ${d}, ease: "${ease}", immediateRender: false }, ${f2(t)});`
@@ -77,28 +65,19 @@ export function pieces(chapter, look) {
     const bx = tip[0] - ux * size, by = tip[1] - uy * size, px = -uy * size * 0.55, py = ux * size * 0.55
     return `<path id="${id}" d="M ${tip[0].toFixed(1)} ${tip[1].toFixed(1)} L ${(bx + px).toFixed(1)} ${(by + py).toFixed(1)} L ${(bx - px).toFixed(1)} ${(by - py).toFixed(1)} Z" fill="${col}"/>`
   }
-  /** A picture placed on the page (its height follows its width). */
   const img = (n, id, f, x, y, w, extra = "") =>
     `<img id="${id}" src="${asset(n, f)}" alt="" style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:auto;right:auto;bottom:auto;${extra}">`
 
-  // ---------------- colours in a line ----------------
   const R = (s) => `<span class="lf-red">${s}</span>`
   const G = (s) => `<span class="lf-gold">${s}</span>`
   const B = (s) => `<span class="lf-blue">${s}</span>`
   const C = (s, c) => `<span style="color:${c};font-weight:600">${s}</span>`
 
-  // ---------------- the leaf ----------------
-  /** A leaf page: one heading, the book's sentences as a paragraph, at most a closing line or two.
-   *  body: [[text, cue]]; close: [[text, cue, colour]]. Use it as a beat. */
   function page(head, cue, body, close = [], opts) {
     const lines = [[head, "h", null, cue], ...body.map(([t, p]) => [t, "b", null, p]), ...close.map(([t, p, c]) => [t, "k", c, p])]
     return ["leaf", lines, null, opts ?? {}]
   }
 
-  // ---------------- words, tags, leaders ----------------
-  /** Words set into a picture's own quiet space, at full contrast. lines: [[html, px, 'play'|'gar', colour, cue]]; x the
-   *  left edge (or the centre with align 'center'); on 'dark' cream type with a dark halo, on 'light' ink with a cream one.
-   *  Returns [html, js]. */
   function words(K, id, x, y, lines, { align = "left", on = "dark" } = {}) {
     const halo = on === "dark"
       ? "text-shadow:0 2px 3px rgba(0,0,0,.8),0 0 18px rgba(0,0,0,.65),0 0 36px rgba(0,0,0,.45);"
@@ -114,7 +93,6 @@ export function pieces(chapter, look) {
     })
     return [rows.join(""), js]
   }
-  /** A tag naming a part of a picture (centred on x, y); tagCss(sid) once in the scene's css. */
   const tag = (id, x, y, html, { size = 56, col = INK, bold = true, italic = true, fam = "gar", pad = "10px 30px", bg = "#FBF4E2" } = {}) =>
     `<div id="${id}" class="tg" style="left:${x}px;top:${y}px;font-family:${FF[fam]};font-size:${size}px;color:${col};` +
     `font-style:${italic ? "italic" : "normal"};font-weight:${bold ? 600 : 400};padding:${pad};background:${bg}">${html}</div>`
@@ -123,7 +101,6 @@ export function pieces(chapter, look) {
     `#${sid} .tg small { display:block; font-size:.74em; font-weight:400; }`
   const showTag = (id, t0, d = 1.1) =>
     `tl.fromTo("#${id}", { opacity: 0, scale: 0.94, y: 14 }, { opacity: 1, scale: 1, y: 0, duration: ${d}, ease: "sine.out", immediateRender: false }, ${f2(t0)});`
-  /** A leader from a tag's edge (a) to the exact part it names (b), measured on the picture: svg elements. */
   const lead = (id, a, b, col = INK, w = 5) =>
     `<path id="${id}" d="M ${a[0]} ${a[1]} L ${b[0]} ${b[1]}" stroke="#FBF4E2" stroke-width="${w + 6}" fill="none" stroke-linecap="round" pathLength="1" opacity=".9"/>` +
     `<path id="${id}i" d="M ${a[0]} ${a[1]} L ${b[0]} ${b[1]}" stroke="${col}" stroke-width="${w}" fill="none" stroke-linecap="round" pathLength="1"/>` +
@@ -133,7 +110,6 @@ export function pieces(chapter, look) {
     `tl.to(["#${id}", "#${id}i"], { strokeDashoffset: 0, duration: ${d}, ease: "power1.out" }, ${f2(t0)}); ` +
     `tl.fromTo("#${id}d", { opacity: 0, scale: 0, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.7, ease: "sine.out", immediateRender: false }, ${f2(t0 + d - 0.2)});`
   const hideLead = (id) => `tl.set(["#${id}", "#${id}i", "#${id}d"], { opacity: 0 }, 0);`
-  /** A soft ring round a part of a figure: a cream underlay so it reads on line art, the coloured line over it (svg). */
   const ring = (id, cx, cy, rx, ry, rot = 0, col = "#C9962E", w = 6) =>
     `<ellipse id="${id}u" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${rot} ${cx} ${cy})" fill="none" stroke="#FBF4E2" stroke-width="${w + 6}" opacity=".85" pathLength="1"/>` +
     `<ellipse id="${id}" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${rot} ${cx} ${cy})" fill="none" stroke="${col}" stroke-width="${w}" pathLength="1"/>`
@@ -141,8 +117,6 @@ export function pieces(chapter, look) {
     `tl.set(["#${id}u", "#${id}"], { opacity: 1 }, ${f2(t0)}); LF.draw(tl, "#${id}u", ${f2(t0)}, ${f2(d)}, "sine.inOut"); LF.draw(tl, "#${id}", ${f2(t0)}, ${f2(d)}, "sine.inOut");`
   const hideRing = (id) => `tl.set(["#${id}u", "#${id}"], { strokeDasharray: 1, strokeDashoffset: 1, opacity: 0 }, 0);`
 
-  // ---------------- curves ----------------
-  /** Points along a cubic Bézier. */
   function bez(p0, c1, c2, p3, n = 14) {
     const out = []
     for (let i = 0; i <= n; i++) {
@@ -151,13 +125,11 @@ export function pieces(chapter, look) {
     }
     return out
   }
-  /** An svg circle travelling through points (a signal along a path). */
   function travel(id, pts, t0, d) {
     const step = d / (pts.length - 1)
     const kf = pts.slice(1).map(([x, y]) => `{ attr: { cx: ${x}, cy: ${y} }, duration: ${step.toFixed(3)}, ease: "none" }`).join(", ")
     return `tl.set("#${id}", { attr: { cx: ${pts[0][0]}, cy: ${pts[0][1]} }, opacity: 1 }, ${f2(t0)}); tl.to("#${id}", { keyframes: [${kf}] }, ${f2(t0)}); tl.set("#${id}", { opacity: 0 }, ${f2(t0 + d)});`
   }
-  /** A smooth path through points. */
   function smooth(pts) {
     let d = `M ${f0(pts[0][0])} ${f0(pts[0][1])}`
     for (let i = 1; i < pts.length - 1; i++) {
@@ -167,14 +139,8 @@ export function pieces(chapter, look) {
     return d + ` L ${f0(pts.at(-1)[0])} ${f0(pts.at(-1)[1])}`
   }
 
-  // ---------------- forms over the scene ----------------
-  /** The path with medallions (Chapter 1 scene 2's motif, which the owner liked): a torn sheet slides over the frame; an
-   *  ink road is drawn station by station; at each a round painted medallion opens and its word is written under the road.
-   *  stations: [{img, label, col, at, sub, empty, size, subsize}]; head: [[text, px, colour, cue, 'gar'|'play']]. */
   function medpath(K, name, stations, tIn, { tOut = null, head = [], yRoad = 800, x0 = 150, x1 = 1770, r = null, scene = null, headY = 70 } = {}) {
     const sid = K.sid, n = stations.length, P = `${sid}-${name}`
-    // the medallions as large as the road allows (1 Dec: at 96 px they read as small things on an empty page): up to 150,
-    // never touching their neighbours
     r = r ?? Math.max(80, Math.min(150, Math.floor(((x1 - x0) / Math.max(1, n - 1)) * 0.42)))
     scene = scene ?? K.n
     const xs = stations.map((_, i) => x0 + ((x1 - x0) * i) / Math.max(1, n - 1))
@@ -245,8 +211,6 @@ export function pieces(chapter, look) {
     return { over, css, js, xs, ys }
   }
 
-  /** A torn strip of paper rising at the foot of a full-frame picture. lines: [[html, cue, px, colour, 'gar'|'play']],
-   *  centred, written as they are said. Keep what is above it clear of words. */
   function strip(K, name, lines, tIn, { tOut = null, h = null } = {}) {
     const sid = K.sid, P = `${sid}-${name}`
     const hh = h ?? 70 + lines.reduce((a, l) => a + pyRound(l[2] * 1.28), 0) + 30
@@ -267,8 +231,6 @@ export function pieces(chapter, look) {
     return { over, css, js }
   }
 
-  /** A full sheet over the frame, for one statement, a question, or a portrait with its words. lines: [[html, cue, px,
-   *  colour, 'gar'|'play', x centre]] stacked down the page; pic: [src, x, y, w] a framed print on it. */
   function sheet(K, name, lines, tIn, { tOut = null, pic = null, top = null, ground = "cream" } = {}) {
     const sid = K.sid, P = `${sid}-${name}`
     const total = lines.reduce((a, l) => a + pyRound(l[2] * 1.32), 0)
@@ -297,15 +259,12 @@ export function pieces(chapter, look) {
     if (tOut !== null) js.push(`tl.to("#${P}w", { x: -2100, duration: 1.5, ease: "sine.inOut" }, ${f2(cueOf(K, tOut))});`)
     return { over, css, js }
   }
-  /** Puts html inside a sheet's page (after its own lines). */
   function inset(sh, html) {
     const k = sh.over.lastIndexOf("</div></div></div>")
     sh.over = sh.over.slice(0, k) + html + sh.over.slice(k)
     return sh
   }
 
-  /** A specimen card (a short definition or comparison, framed like a museum label). lines: [[html, px, 'play'|'gar',
-   *  colour, cue]]. specCss(sid) once in the scene's css. Returns [html, js]. */
   function specCard(K, id, x, top, lines) {
     const rows = lines.map(([html, px, fam, col], j) =>
       `<div id="${id}${j}" style="font-family:${FF[fam]};font-style:${isHead(fam) ? "normal" : "italic"};font-size:${px}px;color:${col};line-height:1.15;white-space:nowrap">${html}</div>`).join("")
@@ -317,7 +276,6 @@ export function pieces(chapter, look) {
   const specCss = (sid) => `#${sid} .spec { position:absolute; translate:-50% 0; padding:18px 34px 20px; background:#FBF4E2; border:3px solid ${INK}; border-radius:6px; text-align:center;` +
     ` box-shadow:0 10px 24px rgba(30,20,10,.55); outline:2px solid rgba(43,30,20,.35); outline-offset:-10px; z-index:6; }`
 
-  /** Joins several extras into one. */
   function merge(...parts) {
     const out = { plate: {}, over: "", leaf: "", css: "", js: [], sounds: [] }
     for (const p of parts) {

@@ -1,4 +1,3 @@
-// The chapter's tools: where it stands, its source, the plan, each scene's words, the owner's stops, the voice.
 import { mayHelp, ownerWordsElsewhere } from "../../../../engine/src/sharing.ts"
 import fs from "node:fs"
 import path from "node:path"
@@ -13,6 +12,8 @@ import { previews } from "../video.ts"
 import { inputFinal, thumbnailOf } from "../chapters.ts"
 import { startVoicing, voicingState } from "../voicing.ts"
 import { schema, type Tool } from "./kit.ts"
+import { readSettings, writeSettings } from "../../../../engine/src/source.ts"
+import { recordingOf, recordingReport, speechStretches } from "../../../../engine/src/recording.ts"
 
 const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined)
 const id = (n: number) => `scene-${String(n).padStart(2, "0")}`
@@ -24,13 +25,10 @@ const sceneNumber = (chapter: string, v: unknown) => {
 }
 const words = (text: string) => text.replace(/\{[^}]*\}/g, "").split(/\s+/).filter(Boolean).length
 
-/** Where the chapter stands and what comes next, in a few lines. */
 function status(chapter: string) {
   const plan = readPlan(chapter)
   const stops = readStops(chapter)
   const stop = (k: string) => (stops[k] ? `${stops[k]!.state}${stops[k]!.words ? ` ("${stops[k]!.words}")` : ""}` : "not asked")
-  // "by itself" begins once the plan is approved: before that, intake's questions are the owner's (27 Nov: a chapter
-  // switched on early planned with no question asked)
   const lines = [`# ${path.basename(chapter)}`, ""]
   const said = ownerWordsElsewhere(chapter)
   if (said.length) lines.push("What the owner said in the other chapters, in their words (where it is true of this one too, act on it):", ...said.slice(-12), "")
@@ -85,10 +83,8 @@ function status(chapter: string) {
     if (!all.some((n) => has(chapter, n, "scene.html")) && stops.look?.state !== "approved") return stops.look ? "wait for the owner to approve the look" : 'the film map (direction skill), the look book and its style frames (look-and-pictures skill), one pilot scene, then ask_stop "look"'
     if (all.some((n) => !has(chapter, n, "scene.html"))) return "each section's visuals, in DIRECTOR.md's order: the chapter's standard looked at again (look_at_standard), its board, pictures, scenes (each looked at as it is built), check_section for what is broken, then its stop"
     const open = plan.sections.find((s) => stops[`section-${s.n}`]?.state !== "approved")
-    // the owner watches one section while the next is made: the next one not yet put to them comes first
     const todo = plan.sections.find((s) => !sectionPut(stops, s.n))
     if (todo) return `section ${todo.n}: look through its scenes yourself against the chapter's standard, check_section for what is broken, then ask_stop "section-${todo.n}"`
-    // every section is with the owner: the chapter's thumbnail, by the Director who made it (4 Dec, the owner)
     if (!stops.thumbnail) return `the chapter's thumbnail (read the thumbnails skill first: ${path.join(skillsFolder, "thumbnails", "SKILL.md").replaceAll("\\", "/")}): thumbnail/thumbnail.html, make_thumbnail, then ask_stop "thumbnail"`
     if (stops.thumbnail.state === "changes") return 'the thumbnail, as the owner asked (make_thumbnail), then ask_stop "thumbnail" again'
     if (open) return `wait for the owner's answer on section ${open.n}'s visuals`
@@ -145,8 +141,6 @@ export const chapterTools: Tool[] = [
     annotations: { readOnlyHint: true },
     run(chapter) {
       const list = JSON.parse(read(path.join(chapter, "source", "pictures.json")) ?? "[]") as { file: string; use: boolean; size?: string }[]
-      // the owner's edited text decides (21 Nov: they cut a decorative robot hand from it, and the Director still asked
-      // about it: this listed every picture the files held)
       const final = read(path.join(chapter, "source", "content.md")) ?? ""
       const used = list.filter((p) => p.use && final.includes(p.file))
       const removed = list.filter((p) => p.use && !final.includes(p.file)).length
@@ -232,7 +226,7 @@ export const chapterTools: Tool[] = [
   {
     name: "voice_again",
     description:
-      "Speaks again, now, the scenes whose script changed since their voice (or only the scenes you name): yours to do once the owner has approved the scripts, without asking them again (30 Nov, the owner: \"why asking for permission\"). A built scene is moved to its new voice by code where it can be; the app tells you which ones you must time again.",
+      "Speaks again, now, the scenes whose script changed since their voice (or only the scenes you name): yours to do once the owner has approved the scripts, without asking them again. A built scene is moved to its new voice by code where it can be; the app tells you which ones you must time again.",
     input: schema({ scenes: { type: "array", items: { type: "integer" } } }, []),
     run(chapter, a) {
       const s = readStops(chapter).scripts
@@ -261,15 +255,12 @@ export const chapterTools: Tool[] = [
     run(chapter, a) {
       const stop = String(a.stop)
       if (!validStop(stop)) throw new Error('a stop is "plan", "scripts", "look", "section-N" or "thumbnail"')
-      // a section still being looked through is not put to the owner yet: what is broken in it comes in a moment, and
-      // they would watch while it is mended (27 Nov: a stop asked in the same minute as its check). Only while the look
-      // really runs: one that failed or ended lets the stop through, so nothing waits for ever.
       if (stop.startsWith("section-") && previews(chapter)[`check-${stop.slice(8)}`]?.state === "making")
         return `Section ${stop.slice(8)} is still being looked through: what is broken in it, if anything, is written here in a moment. Mend that first, then ask this stop again. (The owner has not been asked yet.)`
       if (stop === "thumbnail" && !thumbnailOf(chapter))
         return "There is no thumbnail yet: write thumbnail/thumbnail.html and make_thumbnail first. (The owner has not been asked.)"
       askStop(chapter, stop, String(a.note ?? ""))
-      if (stop.startsWith("section-")) newConversation(chapter) // the next section, in a new conversation
+      if (stop.startsWith("section-")) newConversation(chapter)
       if (stop === "thumbnail") return 'The owner is asked to approve the thumbnail; the app shows it on the Video page. Tell them in your chat, then end your turn: nothing more is asked, and no render unless the owner asks for one.'
       return `The owner is asked to approve "${stop}"; the app shows it. Tell them in your chat too${stop.startsWith("section-") ? ", then go on with what the app tells you next (or end your turn if nothing is said)" : ""}.`
     },
@@ -296,14 +287,42 @@ export const chapterTools: Tool[] = [
           const c = JSON.parse(cues) as { duration: number; cues: Record<string, number> }
           return `${id(n)}: spoken, ${c.duration.toFixed(0)} s, ${Object.keys(c.cues).length} cues`
         }
-        // the scenes being spoken now are named so (23 Nov: taken off the waiting list, they showed as "not spoken")
         if (!has(chapter, n, "script.md")) return `${id(n)}: no script`
         if (v?.running && (v.speaking ?? []).includes(n)) return `${id(n)}: being spoken now`
         if (v?.running && v.waiting.includes(n)) return `${id(n)}: waiting its turn`
         return `${id(n)}: not spoken (the scripts are not approved, or changed since, or the course's voice changed)`
       })
       if (v?.failed.length) lines.push("", ...v.failed.map((f) => `${id(f.scene)} failed: ${f.error}`))
+      if (recordingOf(chapter) && scenes(chapter).length && scenes(chapter).every((n) => has(chapter, n, "script.md")))
+        try {
+          lines.push("", recordingReport(chapter))
+        } catch (e) {
+          lines.push("", `The recording could not be placed: ${(e as Error).message}`)
+        }
       return lines.join("\n")
+    },
+  },
+  {
+    name: "set_narration",
+    description:
+      'Makes a recording the narration, when the owner says so: the voice of every scene is then its piece of that recording, cut in the pauses between scenes, not a voice the app speaks. Give `recording`: a sound file of the chapter (as read_source lists it, e.g. "source/inputs/story.wav"); `recording: ""` goes back to the course\'s voice. Then every scene\'s script must be exactly the recording\'s words, in order, nothing left out or added (cue marks are free); the scenes together cover the whole recording. voice_status then says how the words sit on it and where the script may differ from what is read.',
+    input: schema({ recording: { type: "string" } }),
+    run(chapter, a) {
+      const rec = String(a.recording ?? "").trim().replaceAll("\\", "/")
+      const settings = readSettings(chapter)
+      if (!rec) {
+        delete settings.narration
+        writeSettings(chapter, settings)
+        return "The narration is the course's voice again; the scenes are spoken again when the voice runs."
+      }
+      const file = path.resolve(chapter, rec)
+      if (!file.startsWith(path.resolve(chapter) + path.sep) || !fs.existsSync(file)) throw new Error(`no file ${rec} in the chapter`)
+      if (!/\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm|mp4|mov|mkv)$/i.test(file)) throw new Error(`${rec} is not a recording`)
+      const heard = speechStretches(file)
+      settings.narration = { recording: path.relative(chapter, file).replaceAll("\\", "/") }
+      writeSettings(chapter, settings)
+      const clock = `${Math.floor(heard.total / 60)}:${String(Math.round(heard.total % 60)).padStart(2, "0")}`
+      return `The narration is now ${settings.narration.recording} (${clock}, ${heard.stretches.length} stretches of speech between pauses). Write every scene's script as exactly its words, in order, each scene ending where the reader pauses; once the scripts are approved the voice cuts each scene's piece of it, and voice_status says how it fits.`
     },
   },
 ]

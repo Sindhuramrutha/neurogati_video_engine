@@ -1,11 +1,3 @@
-// The course kit (1 Dec): what holds a course's chapters together, for each chapter's Director to explore from and add to.
-// Not a standard and not rules (the owner: "giving them a creative exploration path"):
-//   courses/<course>/kit/world.md     the course's world: its palette, papers, type, picture style, recurring materials
-//   courses/<course>/kit/look.json    that world for the scene-maker (fonts, inks), read when a spec gives none
-//   courses/<course>/kit/gallery.md   discoveries: moments that worked in any chapter, a frame of each and why it worked
-//   courses/<course>/kit/gallery/     their frames
-//   courses/<course>/kit/threads.md   threads: what each chapter taught, its terms and the pictures that carried them
-// Chapters only add (a Director changes nothing outside its chapter but through these).
 import fs from "node:fs"
 import path from "node:path"
 
@@ -29,7 +21,6 @@ function file(chapter: string, name: string) {
 }
 const append = (f: string, text: string) => fs.appendFileSync(f, (fs.readFileSync(f, "utf8").endsWith("\n\n") ? "" : "\n") + text.trim() + "\n")
 
-/** All of the course kit as text, and its gallery's frames (newest last). */
 export function readCourseKit(chapter: string) {
   const kit = kitOf(chapter)
   const part = (name: string) => (fs.existsSync(path.join(kit, name)) ? fs.readFileSync(path.join(kit, name), "utf8").trim() : "")
@@ -40,7 +31,6 @@ export function readCourseKit(chapter: string) {
   return { text, frames, folder: kit }
 }
 
-/** Something added to the course's world; `look` (fonts, inks, roles, minPx) merged into kit/look.json. */
 export function addToWorld(chapter: string, note: string, look?: Record<string, unknown>) {
   if (note.trim()) append(file(chapter, "world.md"), `## ${today()}, from ${chapterName(chapter)}\n\n${note.trim()}\n`)
   if (look && Object.keys(look).length) {
@@ -51,7 +41,6 @@ export function addToWorld(chapter: string, note: string, look?: Record<string, 
   }
 }
 
-/** A discovery kept in the course's gallery, with a frame of it (a picture file the app made). Returns the frame's name. */
 export function keepDiscovery(chapter: string, d: { scene: number; at: number; title: string; move: string; why: string; frame?: string }) {
   const name = `${chapterName(chapter)}-scene-${String(d.scene).padStart(2, "0")}-${d.at.toFixed(1).replace(".", "_")}${d.frame ? path.extname(d.frame) : ".jpg"}`
   if (d.frame) {
@@ -62,7 +51,6 @@ export function keepDiscovery(chapter: string, d: { scene: number; at: number; t
   return name
 }
 
-/** A thread: what a chapter taught under it, its terms, the pictures that carried it. */
 export function addThread(chapter: string, t: { thread: string; taught: string; terms?: string; pictures?: string }) {
   const f = file(chapter, "threads.md")
   const entry = `- **${chapterName(chapter)}:** ${t.taught.trim()}${t.terms?.trim() ? ` Terms: ${t.terms.trim()}.` : ""}${t.pictures?.trim() ? ` Pictures: ${t.pictures.trim()}.` : ""}`
@@ -70,7 +58,6 @@ export function addThread(chapter: string, t: { thread: string; taught: string; 
   const heading = `## ${t.thread.trim()}`
   const at = text.split("\n").findIndex((l) => l.trim().toLowerCase() === heading.toLowerCase())
   if (at < 0) return append(f, `${heading}\n\n${entry}\n`)
-  // under its thread, after the thread's last entry
   const lines = text.split("\n")
   let end = at + 1
   while (end < lines.length && !lines[end].startsWith("## ")) end++

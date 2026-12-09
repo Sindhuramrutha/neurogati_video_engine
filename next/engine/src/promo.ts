@@ -1,9 +1,3 @@
-// A course's promo (4 Dec, the owner: "for every course there can be a promo video"): made by a course Director, in a
-// folder of the course that the app treats as a chapter of its own kind, so its plan, stops, voice, scenes, live view
-// and render are the chapters' own.
-//   courses/<course>/promo/chapter.json   { "title": "<course>: promo", "kind": "promo", ... }
-//   courses/<course>/promo/COURSE.md      the course's chapters as they stand: written each time its Director is prepared
-// Its Director reads the chapters (it may read anywhere) and changes only the promo's folder.
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -13,25 +7,29 @@ import { settleThumbnail } from "./thumbnail.ts"
 
 export const PROMO = "promo"
 
-/** Whether a folder is a course's promo, not a chapter. */
-export function isPromo(folder: string) {
+export type Kind = "chapter" | "promo" | "story"
+export function kindOf(folder: string): Kind {
   const file = path.join(folder, "chapter.json")
-  if (!fs.existsSync(file)) return false
+  if (!fs.existsSync(file)) return "chapter"
   try {
-    return readJson<{ kind?: string }>(file).kind === "promo"
+    const kind = readJson<{ kind?: string }>(file).kind
+    return kind === "promo" || kind === "story" ? kind : "chapter"
   } catch {
-    return false
+    return "chapter"
   }
 }
 
+export const isPromo = (folder: string) => kindOf(folder) === "promo"
+export const isStory = (folder: string) => kindOf(folder) === "story"
+export const isChapter = (folder: string) => fs.existsSync(path.join(folder, "chapter.json")) && kindOf(folder) === "chapter"
+
 const rel = (p: string) => p.replaceAll("\\", "/")
 
-/** The course's chapters, as they stand: for the promo's Director to read from. */
 export function courseIndex(course: string) {
   const folder = path.join(courses, course)
   const chapters = fs
     .readdirSync(folder)
-    .filter((c) => fs.existsSync(path.join(folder, c, "chapter.json")) && !isPromo(path.join(folder, c)))
+    .filter((c) => isChapter(path.join(folder, c)))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
   const lines = [`# ${courseTitle(course)}: the course, chapter by chapter`, "", `The course folder: \`${rel(folder)}\``]
   if (fs.existsSync(path.join(folder, "kit"))) lines.push(`Its kit (world, threads, gallery, the chapters' opening): \`${rel(path.join(folder, "kit"))}\``)
@@ -56,12 +54,10 @@ export function courseIndex(course: string) {
   return lines.join("\n")
 }
 
-/** Writes COURSE.md in the promo's folder: the course as it stands now. */
 export function writeCourseIndex(promo: string) {
   fs.writeFileSync(path.join(promo, "COURSE.md"), courseIndex(path.basename(path.dirname(promo))) + "\n")
 }
 
-/** The index as a file to make the promo's source from (createChapter takes files). */
 export function courseIndexFile(course: string) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "promo-"))
   const file = path.join(dir, "course.md")

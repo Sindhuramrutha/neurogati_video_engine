@@ -1,8 +1,3 @@
-// Every voice a course can speak with: three engines on this machine (free, private) and three in the cloud (the
-// owner's keys). A course's choice (identity.ts): { engine, voice, speed, style }.
-//   speed  1 is the engine's teaching pace; 0.8 slower, 1.2 faster
-//   style  how to speak, in words ("a calm, warm teacher"), for the engines that take it (OpenAI, Gemini)
-// ElevenLabs' voices are the owner's account's own, listed from it when the key is set.
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
@@ -18,15 +13,14 @@ export interface Voice {
   accent?: string
   language?: string
   about?: string
+  sample?: string
 }
 export interface Engine {
   id: EngineId
   name: string
   where: "local" | "cloud"
   about: string
-  /** The key it needs (the Keys page), if any. */
   needs?: string
-  /** It takes a "how to speak" instruction. */
   styled?: boolean
   voices: Voice[]
 }
@@ -39,6 +33,9 @@ const kokoro = (id: string, name: string, about?: string): Voice => ({
   language: "English",
   ...(about ? { about } : {}),
 })
+
+const openaiSamples = new Set(["alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"])
+const geminiSample = (id: string) => `https://docs.cloud.google.com/static/text-to-speech/docs/audio/chirp3-hd-${id === "Aoede" ? "aoeda" : id.toLowerCase()}.wav`
 
 const engines: Engine[] = [
   {
@@ -74,8 +71,6 @@ const engines: Engine[] = [
       kokoro("bm_fable", "Fable", "a storyteller"),
       kokoro("bm_lewis", "Lewis"),
       kokoro("bm_daniel", "Daniel"),
-      // Kokoro's Hindi voices, given English to say (in English sounds): English with an Indian accent (22 Nov, the
-      // owner asked for Indian voices that run on this laptop)
       kokoro("hf_alpha", "Alpha", "Indian English"),
       kokoro("hf_beta", "Beta", "Indian English"),
       kokoro("hm_omega", "Omega", "Indian English"),
@@ -122,7 +117,7 @@ const engines: Engine[] = [
       { id: "fable", name: "Fable", gender: "male", accent: "British", about: "a storyteller" },
       { id: "onyx", name: "Onyx", gender: "male", about: "deep" },
       { id: "verse", name: "Verse", gender: "male", about: "expressive" },
-    ].map((v) => ({ language: "English", ...v }) as Voice),
+    ].map((v) => ({ language: "English", ...(openaiSamples.has(v.id) ? { sample: `https://cdn.openai.com/API/docs/audio/${v.id}.wav` } : {}), ...v }) as Voice),
   },
   {
     id: "elevenlabs",
@@ -170,35 +165,35 @@ const engines: Engine[] = [
       ["Zubenelgenubi", "male", "casual"],
       ["Sadachbia", "male", "lively"],
       ["Sadaltager", "male", "knowledgeable"],
-    ].map(([id, gender, about]) => ({ id: id!, name: id!, gender: gender as "female" | "male", about: about!, language: "English and 20+ more" })),
+    ].map(([id, gender, about]) => ({ id: id!, name: id!, gender: gender as "female" | "male", about: about!, language: "English and 20+ more", sample: geminiSample(id!) })),
   },
 ]
 
-/** The cloud model each cloud engine uses (next/config/media.json "voiceModels"). */
 export function voiceModel(engine: EngineId): string {
   const media = JSON.parse(fs.readFileSync(path.join(repo, "next", "config", "media.json"), "utf8")) as { voiceModels?: Record<string, string> }
   return media.voiceModels?.[engine] ?? ""
 }
 
-/** ElevenLabs: the voices in the owner's account. */
+let eleven: { at: number; withKey: boolean; voices: Voice[] } | undefined
 async function elevenVoices(): Promise<Voice[]> {
   const k = key("elevenlabs")
-  if (!k) return []
-  const r = await fetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": k }, signal: AbortSignal.timeout(20000) })
-  if (!r.ok) return []
-  const data = (await r.json()) as { voices?: { voice_id: string; name: string; labels?: Record<string, string>; description?: string }[] }
-  return (data.voices ?? []).map((v) => ({
+  if (eleven && eleven.withKey === !!k && Date.now() - eleven.at < 10 * 60_000) return eleven.voices
+  const r = await fetch("https://api.elevenlabs.io/v1/voices", { headers: k ? { "xi-api-key": k } : {}, signal: AbortSignal.timeout(20000) })
+  if (!r.ok) return eleven?.voices ?? []
+  const data = (await r.json()) as { voices?: { voice_id: string; name: string; labels?: Record<string, string>; description?: string; preview_url?: string }[] }
+  const voices = (data.voices ?? []).map((v) => ({
     id: v.voice_id,
-    name: v.name,
+    name: v.name.split(" - ")[0]!,
     ...(v.labels?.gender === "female" || v.labels?.gender === "male" ? { gender: v.labels.gender as "female" | "male" } : {}),
-    ...(v.labels?.accent ? { accent: v.labels.accent } : {}),
-    language: v.labels?.language ?? "Many",
-    ...(v.labels?.description || v.description ? { about: v.labels?.description ?? v.description } : {}),
+    ...(v.labels?.accent ? { accent: v.labels.accent.replace(/^./, (c) => c.toUpperCase()) } : {}),
+    language: !v.labels?.language || v.labels.language === "en" ? "English and 30+ more" : v.labels.language,
+    ...(v.name.includes(" - ") ? { about: v.name.split(" - ").slice(1).join(" - ") } : v.labels?.description || v.description ? { about: v.labels?.description ?? v.description } : {}),
+    ...(v.preview_url ? { sample: v.preview_url } : {}),
   }))
+  eleven = { at: Date.now(), withKey: !!k, voices }
+  return voices
 }
 
-/** The graphics card's memory (MiB), read once from Windows' registry, which does not wake the card (nvidia-smi did);
- *  undefined without one. */
 let cardMib: number | undefined | null = null
 function card() {
   if (cardMib !== null) return cardMib
@@ -214,16 +209,12 @@ function card() {
   return cardMib
 }
 
-/** What a local engine needs that this machine may not have (22 Nov: Indic Parler on the 4 GB RTX 2050 lost the card
- *  every time, and on the processor took over 20 minutes for one paragraph). */
 function tooBig(id: string): string | undefined {
   const mib = card()
   if (id === "parler" && mib !== undefined && mib <= 4096) return `Too big for this machine: it needs a graphics card with more than 4 GB (this one has ${Math.round(mib / 1024)} GB). Its voices fail or take hours here.`
   return undefined
 }
 
-/** Every engine and its voices; whether each engine can be used now (local ones always; cloud ones with a key), and
- *  what this machine lacks for a local one. */
 export async function voiceCatalog() {
   return Promise.all(
     engines.map(async (e) => ({

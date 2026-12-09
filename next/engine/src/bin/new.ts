@@ -1,8 +1,3 @@
-// A new chapter in a course, from its files (PPTX, DOCX, PDF, Markdown, text):
-//   .\next\tools\engine.ps1 new "<course>" "<chapter>" <file> [<file> ...] [keep] [--folder <name>]
-// Makes …\pipeline\courses\<course>\<chapter>\ with chapter.json (its settings and title) and reads the source; the
-// course keeps its title in course.json. "keep": keep a deck's slide boundaries (by default they are dissolved).
-// "--folder": the chapter's folder name, when the title's own would not sort well (e.g. 01-demystifying-the-brain).
 import { createChapter } from "../source.ts"
 
 const args = process.argv.slice(2)

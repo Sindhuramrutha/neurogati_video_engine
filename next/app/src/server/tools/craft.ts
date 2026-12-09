@@ -1,4 +1,3 @@
-// The Director's tools for the look and for watching its own work: the prop room, a picture of a page.
 import { execFile } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
@@ -9,7 +8,7 @@ import { newConversation } from "../decide.ts"
 import { directorSettings } from "../director/agents.ts"
 import { reportProblem } from "../problems.ts"
 import { addCredit, imageContent, readCredits, runFfmpeg, sheet, shoot, small } from "../media/common.ts"
-import { isPromo } from "../../../../engine/src/promo.ts"
+import { isChapter } from "../../../../engine/src/promo.ts"
 import { settleThumbnail, thumbnailBase } from "../../../../engine/src/thumbnail.ts"
 import { pictureSources } from "../media/sources.ts"
 import { schema, type Content, type Tool } from "./kit.ts"
@@ -61,8 +60,6 @@ export const craftTools: Tool[] = [
     },
   },
   {
-    // the chapter's thumbnail (4 Dec, the owner): one per chapter, made by its own Director when every section is with
-    // the owner; YouTube's size, 1280 x 720, under its 2 MB
     name: "make_thumbnail",
     description:
       "Takes the chapter's thumbnail: thumbnail/thumbnail.html (1280 x 720, its pictures beside it in thumbnail/) as a picture named after the chapter, thumbnail/Chapter N - Name - thumbnail.png (a JPEG when the PNG would pass YouTube's 2 MB), and shows it to you full size and as small as it is seen in a list. Read the thumbnails skill first (next/skills/thumbnails/SKILL.md in the app). Then ask_stop \"thumbnail\".",
@@ -71,7 +68,6 @@ export const craftTools: Tool[] = [
       const folder = path.join(chapter, "thumbnail")
       const page = path.join(folder, "thumbnail.html")
       if (!fs.existsSync(page)) throw new Error("no thumbnail/thumbnail.html yet: write it first (the thumbnails skill)")
-      // taken under a working name, then given the chapter's own (settleThumbnail: the older picture goes)
       const png = path.join(folder, ".shot.png")
       const jpg = path.join(folder, ".shot.jpg")
       fs.rmSync(jpg, { force: true })
@@ -85,18 +81,15 @@ export const craftTools: Tool[] = [
       const named = path.join(folder, `${thumbnailBase(chapter)}${path.extname(shot)}`)
       fs.renameSync(shot, named)
       const file = path.join(chapter, settleThumbnail(chapter) ?? path.relative(chapter, named))
-      // as it is seen: full, and the size of a list beside a playing video (about 168 x 94)
       const look = await small(file, path.join(folder, ".look.jpg"), 1280)
       const tiny = await small(file, path.join(folder, ".tiny.jpg"), 168)
       const kb = Math.round(fs.statSync(file).size / 1000)
       const out: Content[] = [{ type: "text", text: `thumbnail/${path.basename(file)} (${kb} KB). Full size, then as small as it is seen in a list:` }, imageContent(look), imageContent(tiny)]
-      // the series (6 Dec, the owner: "they can look each other's thumbnail ... consistency ... and complement each other"):
-      // the other chapters' thumbnails beside this one, every time, yours first
       const course = path.dirname(chapter)
       const others = fs
         .readdirSync(course)
         .map((d) => path.join(course, d))
-        .filter((d) => path.resolve(d) !== path.resolve(chapter) && !isPromo(d) && fs.existsSync(path.join(d, "chapter.json")))
+        .filter((d) => path.resolve(d) !== path.resolve(chapter) && isChapter(d))
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
         .map((d) => {
           const t = settleThumbnail(d)
@@ -128,8 +121,6 @@ export const craftTools: Tool[] = [
     description: "The scenes of this conversation are built, looked at and have their review.md: the app gives the rest of the section (in a new conversation if the app is set so). Write what the next needs to know in plan/boards/section-N.md (two lines) and compositions/_rig/README.md first. Then do what its answer says.",
     input: schema({}),
     run(chapter) {
-      // one conversation (the owner, 26 Nov): nothing opens a new one, so the Director goes on itself (27 Nov: chapter 9
-      // ended its turn here mid-review, waiting for a conversation that never came, and stood still five hours)
       if (!directorSettings().newConversation) return "Noted. Go on with what is left yourself, in this conversation: there is no new one. End your turn only when you ask a stop or nothing is left."
       newConversation(chapter)
       return "Noted. End your turn now: the app opens the next conversation."

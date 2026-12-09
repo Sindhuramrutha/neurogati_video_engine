@@ -1,8 +1,3 @@
-// The voices' window: one hidden window of the app runs every voice model (voice-engine/),
-// on the GPU through WebGPU. It is opened the first time a voice is asked for and kept;
-// jobs go to it one at a time (one GPU), each with a generous limit, the window remade if
-// its page dies. It answers only its own page, the ONNX runtime and Transformers.js from
-// node_modules, and the model files in .rt/m -- every other request is refused.
 "use strict";
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -15,18 +10,17 @@ const HOST = `${SCHEME}://voice.local`;
 const PAGE = path.join(__dirname, "voice-engine");
 const MODULES = path.join(__dirname, "node_modules");
 const SERVED_PACKAGES = ["onnxruntime-web/dist/", "onnxruntime-common/dist/", "@huggingface/transformers/dist/"];
-const JOB_LIMIT_MS = 20 * 60 * 1000;       // the first job of a model also loads it
+const JOB_LIMIT_MS = 20 * 60 * 1000;
 const TYPES = { ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html", ".json": "application/json", ".wasm": "application/wasm" };
 const SCHEMES = [{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }];
 
-const pending = new Map();                  // job id -> { input, outputs }
+const pending = new Map();
 let window = null, opening = null, line = Promise.resolve();
 
 function electron() {
   try { const found = require("electron"); return typeof found === "object" && found.BrowserWindow ? found : null; } catch { return null; }
 }
 
-/** Voices run only inside the app (they need its window). */
 const isAvailable = () => Boolean(electron());
 
 const inside = (base, relative) => {
@@ -73,7 +67,7 @@ async function open() {
     webPreferences: { session: ses, sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   made.webContents.on("render-process-gone", () => { if (window === made) window = null; });
   made.webContents.on("console-message", event => { if (event.level === "error" || event.level === 3) console.error(`voice window: ${event.message}`); });
-  await made.loadURL(`${HOST}/index.html${process.env.VOICE_CPU ? "?cpu" : ""}`); // VOICE_CPU: the processor only
+  await made.loadURL(`${HOST}/index.html${process.env.VOICE_CPU ? "?cpu" : ""}`);
   const deadline = Date.now() + 60000;
   while (!(await made.webContents.executeJavaScript("window.__voiceReady === true"))) {
     if (Date.now() > deadline) { made.destroy(); throw new Error("the voices' window did not start"); }
@@ -88,10 +82,6 @@ async function ready() {
   return opening;
 }
 
-/**
- * One job in the voices' window: `job` (small, JSON) and an optional `input` buffer the
- * page fetches. Resolves to { ...answer, outputs: { name: Buffer } }.
- */
 function run(job, input = null) {
   if (!isAvailable()) return Promise.reject(new Error("the voices run in the app's window: open the app"));
   const turn = line.then(async () => {
@@ -115,7 +105,6 @@ function run(job, input = null) {
   return turn;
 }
 
-/** What the window runs on: "webgpu" or "wasm" (the CPU). */
 async function device() {
   const page = await ready();
   return page.webContents.executeJavaScript("window.__voice.device");

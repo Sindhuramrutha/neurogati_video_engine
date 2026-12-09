@@ -1,6 +1,3 @@
-// The app's MCP server (plan item 27): the tools the Director uses. Agents reach it through
-// next/tools/mcp-bridge.mjs (one chapter per connection) as JSON-RPC 2.0 posted to /mcp?chapter=<id>.
-// Every call is written to the chapter's activity log (<chapter>/.director/activity.jsonl), which the app shows live.
 import fs from "node:fs"
 import type http from "node:http"
 import path from "node:path"
@@ -25,7 +22,6 @@ const log = (chapter: string, entry: Record<string, unknown>) => {
   fs.appendFileSync(path.join(dir, "activity.jsonl"), JSON.stringify({ time: new Date().toISOString(), ...entry }) + "\n")
 }
 
-/** A short, safe summary of a tool's arguments for the activity log (long texts cut). */
 const brief = (args: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(args).map(([k, v]) => [k, typeof v === "string" ? (v.length > 80 ? v.slice(0, 80) + "…" : v) : Array.isArray(v) ? `[${v.length}]` : v]))
 
@@ -70,7 +66,7 @@ async function answer(chapter: string, r: Request) {
 }
 
 async function one(chapter: string, r: Request) {
-  if (r.id === undefined || r.id === null) return undefined // a notification (initialized, cancelled): nothing back
+  if (r.id === undefined || r.id === null) return undefined
   try {
     return { jsonrpc: "2.0", id: r.id, result: await answer(chapter, r) }
   } catch (error) {
@@ -79,7 +75,6 @@ async function one(chapter: string, r: Request) {
   }
 }
 
-/** POST /mcp?chapter=<id>: one message or a batch. */
 export async function mcp(req: http.IncomingMessage, res: http.ServerResponse, chapterId: string) {
   const parts: Buffer[] = []
   for await (const part of req) parts.push(part as Buffer)

@@ -1,5 +1,3 @@
-// The Video step: the whole film, your notes beside it (pause, write, the Director carries it out), and one
-// Download for the video and what goes with it.
 import { useRef, useState } from "preact/hooks"
 import { ago, clock, when, Empty, fileUrl, Icon, Notice, post, useAction, useLive, type Chapter } from "./kit.tsx"
 
@@ -25,7 +23,6 @@ interface RenderStatus {
   joined?: number
   joinOf?: number
   soundPct?: number
-  /** the steps after the drawing, each with its state and minutes left (measured, or from the last films) */
   after?: { sound: AfterStep; joining: AfterStep; filmMinutes: number }
   limits: { browsers: number; freeGb: number }
   machine: { cpu: number; freeGb: number; totalGb: number; renderGb?: number }
@@ -37,9 +34,6 @@ interface AfterStep {
 }
 const hm = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`)
 
-/** The whole render as three steps, each with its own progress and time left (6 Dec, the owner: "why after all the scenes
- *  are processed it takes a lot of time and ... it shows it is completed ... transparency, a real one"): the drawing was
- *  the only bar, so it stood full for the hour the sound and the joining took. */
 function Steps({ s }: { s: RenderStatus }) {
   const drawingDone = !!s.step || (s.of > 0 && s.done >= s.of)
   const drawPct = s.of ? Math.round((100 * s.done) / s.of) : 0
@@ -102,7 +96,6 @@ function Steps({ s }: { s: RenderStatus }) {
   )
 }
 
-/** The film's sizes (as on the server, video.ts SIZES): measured GB per hour of video. */
 const SIZES = [
   { id: "standard", label: "Standard", about: "1080p · looks the same when watched", gbPerHour: 0.65 },
   { id: "high", label: "High", about: "1080p · sharper, for YouTube or a course site", gbPerHour: 1.3 },
@@ -120,8 +113,6 @@ const savedSize = (): SizeId => {
   }
 }
 
-/** The size the next video is made at, each with about how big it will be for this chapter's length (30 Nov, the owner:
- *  "options to choose the quality and estimated sizes"). */
 function SizePicker({ minutes, size, set }: { minutes: number; size: SizeId; set: (s: SizeId) => void }) {
   return (
     <div class="size-pick">
@@ -153,13 +144,10 @@ function SizePicker({ minutes, size, set }: { minutes: number; size: SizeId; set
 
 const mins = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 
-/** The render as it happens (30 Nov): what is drawn now, what is left and how long, what it takes of the machine, and the
- *  owner's hands on it: how many browsers, how much memory must stay free, pause and continue. */
 function RenderPanel({ c }: { c: Chapter }) {
   const { data: s } = useLive<RenderStatus>(`/api/render/status?id=${encodeURIComponent(c.id)}`, 3000)
   const { busy, error, run } = useAction()
   if (!s?.running) return null
-  // after the scenes, the film is joined and made its size: that has its own progress, and nothing to pause
   const joining = s.step === "joining"
   const sounding = s.step === "sound"
   const pause = () => {
@@ -182,7 +170,6 @@ function RenderPanel({ c }: { c: Chapter }) {
             <button class="btn btn-small btn-accent" disabled={!!busy} onClick={() => run("Continuing…", () => post("/api/render/continue", { id: c.id }))}>
               Continue
             </button>
-            {/* 30 Nov, the owner: "after pause there should be a delete the rendering process button" */}
             <button
               class="btn btn-small btn-danger"
               disabled={!!busy}
@@ -256,7 +243,6 @@ It ends now and makes no video. The ${s.done} scenes already drawn are kept, so 
   )
 }
 
-/** Every full video of the chapter, kept until the owner deletes it (30 Nov): watch, download or delete any of them. */
 function RenderHistory({ c, watching, watch }: { c: Chapter; watching?: string; watch: (file: string) => void }) {
   const { busy, error, run } = useAction()
   const list = c.renders ?? []

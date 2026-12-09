@@ -1,9 +1,6 @@
-// The voice's clock: finds a phrase in a scene's spoken words and gives its time. Every beat of a scene is timed by it.
 import fs from "node:fs"
 import path from "node:path"
 
-/** x written with `digits` decimals as Python writes it: rounded from the number's exact value, a true tie to even
- *  (toFixed rounds a tie up), so numbers come out the same as the scenes made before the kit. */
 export function pyFixed(x, digits = 0) {
   const exact = Math.abs(x).toFixed(60)
   const cut = exact.indexOf(".") + 1 + digits
@@ -15,11 +12,9 @@ export function pyFixed(x, digits = 0) {
   const step = 10 ** -digits
   return (Number(down) + (x < 0 ? -step : step)).toFixed(digits)
 }
-/** Python's round(x, digits). */
 export const pyRound = (x, digits = 0) => Number(pyFixed(x, digits))
 export const f2 = (x) => pyFixed(x, 2)
 export const f0 = (x) => pyFixed(x, 0)
-/** A list of strings written as a script array: ["#a", "#b"]. */
 export const pyList = (items) => "[" + items.map((i) => JSON.stringify(i)).join(", ") + "]"
 
 const norm = (s) => s.toLowerCase().replaceAll("’", "'").replace(/[^a-z0-9']/g, "")
@@ -31,7 +26,6 @@ function words(chapter, n) {
   return [w.words, w.duration_ms / 1000]
 }
 
-/** Finds phrases in the voice, in order; a phrase may begin with '>' to search from the start again. */
 export class Clock {
   constructor(chapter, n) {
     ;[this.w, this.dur] = words(chapter, n)
@@ -54,7 +48,6 @@ export class Clock {
   }
 }
 
-/** A cue: a phrase, [phrase, offset in seconds], or a number of seconds. Returns [start, end]. */
 export function T(clock, at) {
   if (typeof at === "number") return [at, at + 1]
   if (Array.isArray(at)) {
@@ -64,7 +57,6 @@ export function T(clock, at) {
   return clock.find(at)
 }
 
-/** What a scene's designed graphics are given: phrase times, always searched from the start (order never matters). */
 export class Kit {
   constructor(chapter, n, sid) {
     this.chapter = chapter
@@ -73,17 +65,14 @@ export class Kit {
     this.ck = new Clock(chapter, n)
     this.dur = this.ck.dur + 1.5
   }
-  /** When the phrase starts (plus an offset). */
   t(phrase, off = 0) {
     this.ck.i = 0
     return pyRound(this.ck.find(phrase)[0] + off, 2)
   }
-  /** When the phrase ends (plus an offset). */
   e(phrase, off = 0) {
     this.ck.i = 0
     return pyRound(this.ck.find(phrase)[1] + off, 2)
   }
-  /** A cue (phrase, [phrase, offset] or seconds) as its start time. */
   at(cue) {
     if (typeof cue === "number") return cue
     if (Array.isArray(cue)) return this.t(cue[0], cue[1])

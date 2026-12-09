@@ -1,11 +1,16 @@
-// The course's intro and outro (plan item 27: identity), made by the app from the course identity: the logo, the
-// course and chapter names, in the course's look. compositions/intro/scene.html and compositions/outro/scene.html,
-// written by writeRoot when the identity has them on; never edited by agents.
 import fs from "node:fs"
 import path from "node:path"
 import type { Identity } from "./identity.ts"
+import { scriptLanguage } from "./languages.ts"
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!)
+
+function scriptFont(text: string) {
+  const fonts = scriptLanguage(text)?.fonts
+  if (!fonts) return ""
+  return `
+        .top, .title { font-family: "${fonts.plain}", sans-serif; letter-spacing: 0; text-transform: none; line-height: 1.5; }`
+}
 
 function bookend(id: "intro" | "outro", seconds: number, logo: string | undefined, top: string, title: string) {
   return `<!doctype html>
@@ -23,7 +28,7 @@ function bookend(id: "intro" | "outro", seconds: number, logo: string | undefine
         .logo { max-width: 260px; max-height: 200px; opacity: 0; }
         .top { font-size: 34px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted, #6c746f); opacity: 0; }
         .title { font-family: var(--font-display, Georgia, serif); font-size: 84px; line-height: 1.1; max-width: 1400px; opacity: 0; }
-        .rule { width: 0; height: 4px; border-radius: 2px; background: var(--brand, #246b63); }
+        .rule { width: 0; height: 4px; border-radius: 2px; background: var(--brand, #246b63); }${scriptFont(`${top} ${title}`)}
       </style>
       <div id="root" data-composition-id="${id}" data-width="1920" data-height="1080" data-duration="${seconds}">
         <div class="wash"></div>
@@ -49,7 +54,6 @@ function bookend(id: "intro" | "outro", seconds: number, logo: string | undefine
 `
 }
 
-/** Writes the intro and outro the identity asks for; returns their lengths (0 when off). */
 export function writeBookends(chapter: string, identity: Identity, names: { course: string; chapter: string }) {
   const out = { intro: 0, outro: 0 }
   for (const id of ["intro", "outro"] as const) {

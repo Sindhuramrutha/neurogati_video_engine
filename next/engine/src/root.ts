@@ -1,8 +1,3 @@
-// The chapter's root composition, index.html (HyperFrames' layout, plan item 5): the course's intro, then one host
-// per scene that has a voice, back to back, each over its backgrounds layer and with its voice track and sound
-// effects, then the outro; the course's music under it all, and the finish (grain, vignette, motion blur) over it.
-// Written by code from the scenes' cues.json, backgrounds.json, sounds.json and the course identity; agents never
-// edit it.
 import fs from "node:fs"
 import path from "node:path"
 import { backdropFile, readBackgrounds, refreshBackdrop } from "./backdrop.ts"
@@ -12,7 +7,6 @@ import { sceneFolder } from "./narration.ts"
 import { chapterNames } from "./places.ts"
 import { readSounds, resolveSounds, shareSounds } from "./sounds.ts"
 
-/** A short silence after each scene's last word, so nothing is cut mid-breath. */
 const tail = 1.5
 
 export interface Cues {
@@ -26,7 +20,6 @@ export function readCues(chapter: string, scene: number): Cues | undefined {
   return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as Cues) : undefined
 }
 
-/** A scene's slot in the video: its voice and a short tail. */
 export const slot = (cues: Cues) => Math.round((cues.duration + tail) * 100) / 100
 
 const host = (id: string, src: string, at: number, length: number, track = 1) =>
@@ -34,7 +27,6 @@ const host = (id: string, src: string, at: number, length: number, track = 1) =>
   `        data-start="${at}" data-duration="${length}" data-track-index="${track}" data-track-kind="graphics"\n` +
   `        data-width="1920" data-height="1080"></div>`
 
-/** Where each scene starts in the whole video (seconds), and its length: for notes, subtitles and chapter marks. */
 export function timeline(chapter: string) {
   const identity = shareIdentity(chapter)
   const out: { scene: number; start: number; length: number; voice: number }[] = []
@@ -51,25 +43,13 @@ export function timeline(chapter: string) {
   return out
 }
 
-/** The animation library the root's own timeline needs: exactly HyperFrames' default address (GSAP 3.15.0), which
- *  its render fills from its own copy, so a render needs no network (21 Nov: 3.14.2 was fetched from the CDN on
- *  every render, and failed offline). */
 const GSAP = "https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"
 const r2 = (n: number) => Math.round(n * 100) / 100
 
-/**
- * A root composition: hosts back to back, each with its voice track, from 0. The whole video has the course's intro,
- * every voiced scene, the outro, the music and motion blur; a preview, only its own scenes (so a scene still being
- * built elsewhere never stops it), with the music, the sounds and the vignette.
- */
 interface Compose {
-  /** Only these scenes; without it, the whole video. */
   only?: readonly number[]
-  /** As it is in the film (grain, motion blur), not a draft. */
   film?: boolean
-  /** The picture without sound, or the sound without picture. */
   part?: "picture" | "sound"
-  /** The film's opening or closing title alone. */
   end?: "intro" | "outro"
 }
 
@@ -97,8 +77,6 @@ function composeRoot(chapter: string, { only, film = !only, part, end }: Compose
     if (end || (only && !only.includes(scene))) continue
     const id = `scene-${String(scene).padStart(2, "0")}`
     const length = slot(cues)
-    // its backgrounds layer, under it (the page stacks in this order), made again from backgrounds.json so it always
-    // fits the voice as it is now; one that cannot be (its cues are gone: the words changed) stays as it was, never black
     if (readBackgrounds(chapter, scene)) refreshBackdrop(chapter, scene)
     if (readBackgrounds(chapter, scene) && fs.existsSync(backdropFile(chapter, scene))) {
       hosts.push(host(`${id}-bg`, `compositions/${id}/backdrop.html`, at, length, 0))
@@ -111,7 +89,6 @@ function composeRoot(chapter: string, { only, film = !only, part, end }: Compose
         `        data-track-index="2" data-volume="1"></audio>`,
     )
     spoken.push({ from: at, to: at + cues.duration })
-    // its sound effects, on their cues
     if (identity.finish.sounds) {
       try {
         const list = resolveSounds(chapter, scene, readSounds(chapter, scene))
@@ -122,7 +99,6 @@ function composeRoot(chapter: string, { only, film = !only, part, end }: Compose
           ),
         )
       } catch {
-        // sounds that no longer fit the voice are left out; set_sounds says why
       }
     }
     at = r2(at + length)
@@ -131,8 +107,6 @@ function composeRoot(chapter: string, { only, film = !only, part, end }: Compose
     hosts.push(host("outro", "compositions/outro/scene.html", at, ends.outro))
     at = r2(at + ends.outro)
   }
-  // the course's logo in a corner, over every scene (not over the intro and outro, which show it large); inside the
-  // action-safe margins
   const logo = identity.logo ? `assets/identity/${path.basename(identity.logo)}` : undefined
   const scenesFrom = ends.intro ?? 0
   const scenesTo = r2(at - (ends.outro ?? 0))
@@ -143,16 +117,12 @@ function composeRoot(chapter: string, { only, film = !only, part, end }: Compose
         `        style="position: absolute; ${v}: 54px; ${h}: 96px; height: ${identity.corner.size}px; width: auto; opacity: ${identity.corner.opacity}; z-index: 50;" />`,
     )
   }
-  // the course's music under everything (previews too), lowered while the voice speaks and lifted in the pauses
   const track = identity.music.enabled && identity.music.track ? `assets/identity/${path.basename(identity.music.track)}` : undefined
   if (track && fs.existsSync(path.join(chapter, track))) voices.push(music(track, identity, spoken, at))
-  // a draft has no grain: redrawn over the whole frame each time, it took a third of the render (24 Nov); the film has it
   const finish = finishing(!film ? { ...identity, finish: { ...identity.finish, grain: 0 } } : identity, at)
   const ground = grounded.length
     ? `\n    <style>\n      /* scenes with a backgrounds layer draw no ground of their own: the layer under them shows through */\n      ${grounded.map((g) => `[data-composition-id="${g}"], [data-composition-id="${g}"] > [data-hf-inner-root]`).join(", ")} { background: transparent !important; }\n    </style>`
     : ""
-  // no motion blur in the film (30 Nov): HyperFrames' blur pass hid the lines written on the leaf until they were lifted
-  // away, and blanked whole pictures; the film is what was watched live, nothing added
   const html = `<!doctype html>
 <!-- Written by the engine (next/engine/src/root.ts) from each scene's cues.json: do not edit by hand. -->
 <html>
@@ -177,13 +147,8 @@ ${part === "picture" ? "" : `${voices.join("\n")}\n${effects.join("\n")}`}
   return { html, scenes: spoken.length, seconds: at }
 }
 
-/** Every typeface the scenes name, declared on the page: HyperFrames fetches the ones it finds in a page's own CSS, and
- *  never saw those in a scene's separate stylesheet or written by its script (24 Nov: chapters 1 and 5 were shown in Times
- *  and Arial). */
 function fontsOf(chapter: string, shown: readonly number[]) {
   const names = new Set<string>()
-  // the chapter's rigs too: a scene that writes only through them names no typeface of its own (25 Nov: drawn scene by scene,
-  // six of eight fell back to Times)
   const rigs = path.join(chapter, "compositions", "_rig")
   const files = [
     ...shown.flatMap((scene) => {
@@ -202,9 +167,6 @@ function fontsOf(chapter: string, shown: readonly number[]) {
     </style>`
 }
 
-/** The music bed: at its level in the pauses, a fifth of it under the voice (about 20 dB below the words, where a
- *  spoken film keeps it; 21 Nov at 0.4 it sat only 12 dB under, and the owner found the sound uneasy), easing
- *  between the two; faded in over its first seconds and out over its last. */
 function music(track: string, identity: Identity, spoken: { from: number; to: number }[], length: number) {
   const open = Math.min(1, identity.music.volume * 2.2)
   const UNDER = 0.2
@@ -220,7 +182,6 @@ function music(track: string, identity: Identity, spoken: { from: number; to: nu
   return `      <audio id="music" class="clip" src="${track}" data-start="0" data-duration="${length}" data-track-index="3" data-volume="${Math.round(open * 1000) / 1000}"\n        data-automation="${automation}"></audio>`
 }
 
-/** Film grain (a noise texture that jumps 12 times a second, by the timeline) and a vignette, over the whole film. */
 function finishing(identity: Identity, length: number) {
   const { grain, vignette } = identity.finish
   const html: string[] = []
@@ -241,27 +202,22 @@ function finishing(identity: Identity, length: number) {
   return { html: html.join("\n"), motion: motion.join("\n      ") }
 }
 
-/** The whole video's root, index.html. */
 export function writeRoot(chapter: string) {
   const { html, scenes, seconds } = composeRoot(chapter)
   fs.writeFileSync(path.join(chapter, "index.html"), html)
   return { scenes, seconds }
 }
 
-/** Some scenes with their voice, to be played as they are (Watch live): nothing is written, nothing rendered. */
 export function liveRoot(chapter: string, scenes: readonly number[]) {
   const { html } = composeRoot(chapter, { only: scenes })
-  // the render fetches the typefaces itself; a page played as it is needs them named where they are kept
   const names = [...new Set([...html.matchAll(/\.typeface-\d+ \{ font-family: "([^"]+)"/g)].map((m) => m[1]!))]
   const links = names.map((n) => `<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=${encodeURIComponent(n).replaceAll("%20", "+")}:300,400,400i,500,500i,600,600i,700,700i,800,900&display=swap">`)
   return html.replace("<head>", `<head>${links.join("")}`)
 }
 
-/** The video in pieces (25 Nov): each scene's picture alone, the film's titles, and the sound of it all. */
 export const pictureRoot = (chapter: string, scene: number, film: boolean) => composeRoot(chapter, { only: [scene], film, part: "picture" })
 export const titleRoot = (chapter: string, end: "intro" | "outro") => composeRoot(chapter, { only: [], film: true, part: "picture", end })
 export const soundRoot = (chapter: string, scenes?: readonly number[]) => composeRoot(chapter, { ...(scenes ? { only: scenes } : {}), film: !scenes, part: "sound" })
-/** The titles the film opens and closes with. */
 export function titlesOf(chapter: string): ("intro" | "outro")[] {
   const ends: { intro?: number; outro?: number } = writeBookends(chapter, shareIdentity(chapter), chapterNames(chapter))
   return (["intro", "outro"] as const).filter((e) => ends[e])

@@ -1,6 +1,3 @@
-// The Identity layer's server side (plan item 27): a course's identity, read and changed from the app (its voice,
-// look, logo with intro and outro, and music), free music found through Openverse, and how each agent connects as
-// a chapter's Director. The identity itself: next/engine/src/identity.ts.
 import fs from "node:fs"
 import path from "node:path"
 import { antigravityConfig, toolCommand } from "../../../engine/src/director.ts"
@@ -9,7 +6,6 @@ import { engineOf } from "../../../engine/src/voices.ts"
 import { getJson, safeName } from "./media/common.ts"
 
 
-/** A course's identity, for its page. `course`: the course's folder (any chapter's works too). */
 export function identityView(course: string) {
   const i = readIdentity(course)
   const folder = identityFolder(course)
@@ -23,7 +19,6 @@ export function identityView(course: string) {
   }
 }
 
-/** How to connect your own agent as a chapter's Director. */
 export const connection = (chapter: string) => ({
   folder: chapter,
   phrase: "Be the Director of this chapter.",
@@ -31,7 +26,6 @@ export const connection = (chapter: string) => ({
   antigravity: antigravityConfig(chapter),
 })
 
-/** Changes part of the identity; the look's theme fills its tokens unless tokens are given. */
 export function changeIdentity(chapter: string, change: Partial<Identity> & { theme?: Identity["look"]["theme"] }) {
   const i = readIdentity(chapter)
   if (change.voice) {
@@ -63,7 +57,6 @@ export function changeIdentity(chapter: string, change: Partial<Identity> & { th
   return identityView(chapter)
 }
 
-/** A logo or a track of the owner's own, uploaded into the identity folder. */
 export function addIdentityFile(chapter: string, kind: "logo" | "music", name: string, bytes: Buffer) {
   const ext = path.extname(name).toLowerCase()
   const ok = kind === "logo" ? [".png", ".jpg", ".jpeg", ".svg", ".webp"] : [".mp3", ".wav", ".m4a", ".ogg"]
@@ -93,7 +86,6 @@ interface Found {
   source: string
 }
 
-/** Free-licence music (CC0, CC BY, CC BY-SA; no NC, no ND) through Openverse. */
 export async function findMusic(query: string): Promise<Found[]> {
   const data = await getJson<{ results?: Record<string, unknown>[] }>("https://api.openverse.org/v1/audio/", {
     q: query,
@@ -113,7 +105,6 @@ export async function findMusic(query: string): Promise<Found[]> {
   }))
 }
 
-/** Keeps a found track in the course's music, with its credit. */
 export async function keepMusic(chapter: string, found: Found) {
   const reply = await fetch(found.url, { headers: { "user-agent": "ExplainerApp/1.0 (open-source educational video tool)" }, signal: AbortSignal.timeout(120000) })
   if (!reply.ok) throw new Error(`the track would not download (${reply.status})`)
@@ -129,7 +120,6 @@ export async function keepMusic(chapter: string, found: Found) {
   return identityView(chapter)
 }
 
-/** A file in a course's identity folder, for the pages (the logo, a track to hear). */
 export function identityFile(chapter: string, rel: string) {
   const folder = identityFolder(chapter)
   const file = path.resolve(folder, rel)

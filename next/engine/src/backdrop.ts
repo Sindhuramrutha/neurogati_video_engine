@@ -1,10 +1,3 @@
-// A scene's backgrounds layer (the owner, 21 Nov: "every scene will have a dedicated part for just its background...
-// a single scene should have even 4-5 backgrounds"). The Director chooses the backgrounds in
-// compositions/scene-NN/backgrounds.json; the app makes them into their own composition, backdrop.html, played under
-// the scene: each background from its cue, entering with a transition, the camera moving across it, pictures
-// graded alike. The scene above it draws no ground of its own.
-//   backgrounds.json   { grade?, backgrounds: [{ at, kind, ... }] }   the Director's (tool set_backgrounds), or the owner's
-//   backdrop.html      made from it by the app: do not edit
 import { execFileSync } from "node:child_process"
 import crypto from "node:crypto"
 import fs from "node:fs"
@@ -18,18 +11,11 @@ import { saveText } from "./safe.ts"
 export const MOVES = ["still", "push-in", "pull-out", "pan-left", "pan-right", "pan-up", "pan-down", "drift"] as const
 export const ENTERS = ["fade", "cut", "wipe-left", "wipe-right", "wipe-up", "wipe-down", "iris", "zoom"] as const
 export const KINDS = ["picture", "layers", "gradient", "split", "solid"] as const
-/** HyperFrames' colour-grading presets (media-treatment --capability presets), for pictures. */
 export const GRADES = ["none", "neutral", "warm-daylight", "clean-studio", "soft-boost", "bright-pop", "deep-contrast", "muted-editorial", "vintage-wash", "mono-clean", "mono-fade", "night-lift", "two-ink-print", "editorial-halftone"] as const
 
-/** The grades as files (tools/bake-grades.ts): HyperFrames' own bake of its shader, so the colours are exactly its own. */
 const gradesFolder = path.join(repo, "next", "config", "grades")
 const cube = (g: string) => path.join(gradesFolder, `${g}.cube`)
 
-/**
- * A background picture graded once, beside the chapter's other assets; its path from the chapter folder. Graded live,
- * HyperFrames' WebGL shader ran on every frame: drawn on the processor (tools/hyperframes-gate.mjs) it took three cores,
- * and five minutes of film over an hour (24 Nov). The picture is kept lossless.
- */
 function gradedPicture(chapter: string, rel: string, g: string) {
   const src = path.join(chapter, rel)
   const { mtimeMs, size } = fs.statSync(src)
@@ -45,7 +31,6 @@ function gradedPicture(chapter: string, rel: string, g: string) {
   return out
 }
 
-/** The edge darkening some grades have, as a picture over it. */
 function vignette(chapter: string, g: string) {
   const file = path.join(gradesFolder, `vignette-${g}.png`)
   if (!fs.existsSync(file)) return ""
@@ -59,49 +44,33 @@ function vignette(chapter: string, g: string) {
 
 export interface Layer {
   src: string
-  /** 0 the far plate (moves least), 1 the nearest (moves most). */
   depth: number
-  /** "cover" fills the frame (a plate); "contain" keeps the whole picture (a cut-out). */
   fit?: "cover" | "contain"
-  /** CSS object-position, e.g. "50% 100%" to stand a cut-out on the bottom edge. */
   place?: string
-  /** Size of a contained layer, as a share of the frame's height (0.2-1.2). */
   size?: number
 }
 export interface Background {
-  /** When it comes in: "start", a cue name of the scene's script, or seconds into the scene. */
   at: string | number
   kind: (typeof KINDS)[number]
   enter?: (typeof ENTERS)[number]
   move?: (typeof MOVES)[number]
-  /** picture: the file (in the scene's assets/, the chapter's assets/, or source/pictures/). */
   src?: string
-  /** picture: CSS object-position of what matters in it, e.g. "30% 40%". */
   focus?: string
   layers?: Layer[]
-  /** gradient: 2-4 colours; split: 2-3 colours. */
   colors?: string[]
   style?: "linear" | "radial" | "mesh"
   angle?: number
   direction?: "vertical" | "horizontal" | "diagonal"
-  /** split: where the first part ends (0.2-0.8 of the frame). */
   ratio?: number
-  /** solid */
   color?: string
-  /** Darken it, for the words above (0-0.85). */
   dim?: number
-  /** Soften it (px of blur), so the scene above stands out. */
   blur?: number
-  /** A colour wash over it, and how strong (0-1). */
   tint?: string
   tintAmount?: number
-  /** Paper or film texture over it (0-1). */
   texture?: number
-  /** A picture's own grade, instead of the scene's. */
   grade?: string
 }
 export interface Backgrounds {
-  /** One grade for every picture of the scene (keep one across the chapter, so pictures from anywhere look made alike). */
   grade?: string
   backgrounds: Background[]
 }
@@ -124,7 +93,6 @@ const colour = /^(#[0-9a-f]{3,8}|rgba?\([^)]*\)|hsla?\([^)]*\)|[a-z]+)$/i
 const clamp = (v: number | undefined, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d)
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
 
-/** A picture's path from the chapter folder (as the page loads it), or an error naming where it was looked for. */
 function picture(chapter: string, scene: number, src: string) {
   const clean = src.replace(/\\/g, "/").replace(/^\.\//, "")
   for (const rel of [path.posix.join("compositions", id(scene), clean), clean]) {
@@ -135,7 +103,6 @@ function picture(chapter: string, scene: number, src: string) {
   throw new Error(`no picture ${src} (looked in compositions/${id(scene)}/ and the chapter folder)`)
 }
 
-/** Checks a scene's backgrounds and resolves each one's time; throws with every problem at once. */
 export function resolveBackgrounds(chapter: string, scene: number, spec: Backgrounds) {
   const cues = readCues(chapter, scene)
   if (!cues) throw new Error(`${id(scene)} has no voice yet: its backgrounds are timed to its cues. Set them once voice_status says it is spoken (the app is voicing the scripts one scene at a time)`)
@@ -147,8 +114,6 @@ export function resolveBackgrounds(chapter: string, scene: number, spec: Backgro
     const n = `background ${i + 1}`
     let at = 0
     if (typeof b.at === "number") at = b.at
-    // "start" is the scene's start, unless the script has a cue of that name and this is a later background (23 Nov:
-    // chapter 1 scene 2's cue {start}, at 24 s, was read as 0)
     else if (b.at === undefined || b.at === "" || (b.at === "start" && (i === 0 || cues.cues.start === undefined))) at = 0
     else if (/^\d+(\.\d+)?$/.test(String(b.at))) at = Number(b.at)
     else if (cues.cues[String(b.at)] !== undefined) at = cues.cues[String(b.at)]!
@@ -177,13 +142,10 @@ export function resolveBackgrounds(chapter: string, scene: number, spec: Backgro
   })
   if (problems.length) throw new Error(problems.join("\n"))
   out.sort((a, b) => a.t - b.t)
-  out[0]!.t = 0 // the first one holds from the scene's start
+  out[0]!.t = 0
   return { list: out, length }
 }
 
-/* ---- the composition ------------------------------------------------------------------------ */
-
-/** A paper/film texture: tileable fractal noise, as an SVG data address. */
 const NOISE = `url("data:image/svg+xml;utf8,${encodeURIComponent(
   `<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 1.4 -0.2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>`,
 )}")`
@@ -203,7 +165,6 @@ function groundCss(b: Background) {
     }
     return `background: linear-gradient(${clamp(b.angle, 0, 360, 135)}deg, ${c.join(", ")});`
   }
-  // split: hard edges between the colours
   const ratio = clamp(b.ratio, 0.2, 0.8, 0.5) * 100
   const dir = b.direction ?? "vertical"
   const stops =
@@ -214,10 +175,8 @@ function groundCss(b: Background) {
   return `background: linear-gradient(${angle}deg, ${stops});`
 }
 
-/** One background's markup: a frame that enters, a mover inside it (the camera), what is shown, and its washes. */
 function markup(chapter: string, pre: string, b: Background & { t: number; files: string[] }, i: number, grade: string | undefined) {
   const g = b.grade ?? grade
-  // baked into the picture once, or (the print effects, a picture that could not be baked) graded live by HyperFrames
   let edge = ""
   const grade1 = (rel: string) => {
     if (!g || g === "none" || g === "neutral") return { src: rel, live: "" }
@@ -256,20 +215,17 @@ function markup(chapter: string, pre: string, b: Background & { t: number; files
   return `    <div class="bd ${pre}-${i}"><div class="bd-move">${inner}</div>${washes}</div>`
 }
 
-/** The timeline: each background enters at its time (just ahead of its word) and the camera moves across it until
- *  the next one has covered it; then it is hidden, so only what shows is drawn. */
 function motion(pre: string, list: (Background & { t: number })[], length: number) {
   const r = (n: number) => Math.round(n * 100) / 100
   const lines: string[] = []
-  const lead = 0.35 // a transition lands with its word, not after it
+  const lead = 0.35
   const span = (k: number) => (list[k]!.enter === "cut" ? 0 : list[k]!.enter === "fade" || !list[k]!.enter ? 0.9 : 1.0)
   list.forEach((b, i) => {
-    const sel = `".${pre}-${i}"` // classes: ids inside a composition are rewritten when it is mounted
+    const sel = `".${pre}-${i}"`
     const start = i === 0 ? 0 : Math.max(0, b.t - lead)
     const d = i === 0 ? 0 : span(i)
     const next = list[i + 1]
     const end = next ? Math.max(start + d, next.t - lead) + span(i + 1) : length
-    // entry
     if (i > 0) {
       lines.push(`tl.set(${sel}, { opacity: 0 }, 0);`)
       const e = b.enter ?? "fade"
@@ -285,13 +241,11 @@ function motion(pre: string, list: (Background & { t: number })[], length: numbe
         lines.push(`tl.to(${sel}, { clipPath: "${to}", duration: ${d}, ease: "power3.inOut" }, ${r(start)});`)
       }
     }
-    // the camera, from its entry until it is covered
     const mv = b.move ?? (b.kind === "picture" || b.kind === "layers" ? "drift" : "still")
     const dur = r(Math.max(0.5, end - start))
     const k = `.${pre}-${i}`
     if (mv !== "still") {
       if (b.kind === "layers") {
-        // parallax: each layer moves by its depth
         const [x0, x1, y0, y1, s0, s1] = cam(mv)
         lines.push(
           `gsap.utils.toArray("${k} .bd-layer").forEach((el) => { const z = Number(el.dataset.depth || 0); ` +
@@ -303,13 +257,11 @@ function motion(pre: string, list: (Background & { t: number })[], length: numbe
         lines.push(`tl.fromTo("${k} .bd-move", { xPercent: ${x0}, yPercent: ${y0}, scale: ${s0} }, { xPercent: ${x1}, yPercent: ${y1}, scale: ${s1}, duration: ${dur}, ease: "sine.inOut" }, ${r(start)});`)
       }
     }
-    // hidden once the next one has fully covered it
     if (next) lines.push(`tl.set(${sel}, { opacity: 0 }, ${r(Math.min(length, end + 0.05))});`)
   })
   return lines.join("\n      ")
 }
 
-/** A camera move: x from/to, y from/to (percent of the frame), scale from/to. */
 function cam(m: (typeof MOVES)[number]): [number, number, number, number, number, number] {
   switch (m) {
     case "push-in":
@@ -331,12 +283,11 @@ function cam(m: (typeof MOVES)[number]): [number, number, number, number, number
   }
 }
 
-/** Writes backdrop.html from a scene's backgrounds; returns each background's time, for the Director. */
 export function writeBackdrop(chapter: string, scene: number, spec: Backgrounds) {
   const { list, length } = resolveBackgrounds(chapter, scene, spec)
   const cid = `${id(scene)}-bg`
   const sel = `[data-composition-id="${cid}"]`
-  const pre = `bd${String(scene).padStart(2, "0")}` // ids unique across the scenes mounted together
+  const pre = `bd${String(scene).padStart(2, "0")}`
   const html = `<!-- Written by the app (next/engine/src/backdrop.ts) from backgrounds.json: do not edit by hand. -->
 <template>
   <div data-composition-id="${cid}" data-width="1920" data-height="1080" data-duration="${length}">
@@ -366,15 +317,12 @@ ${list.map((b, i) => markup(chapter, pre, b, i, spec.grade)).join("\n")}
   return list.map((b) => ({ at: b.t, kind: b.kind, enter: b.enter ?? (b.t === 0 ? "-" : "fade"), move: b.move ?? (b.kind === "picture" || b.kind === "layers" ? "drift" : "still") }))
 }
 
-/** Saves a scene's backgrounds (checked first) and makes its backdrop. */
 export function saveBackgrounds(chapter: string, scene: number, spec: Backgrounds) {
   const times = writeBackdrop(chapter, scene, spec)
   saveText(backgroundsFile(chapter, scene), JSON.stringify(spec, null, 2) + "\n")
   return times
 }
 
-/** Remakes a scene's backdrop from its backgrounds.json (after the owner edits it, or the voice changed); quiet when
- *  it has none or they no longer fit (the Director is told by chapter_status). */
 export function refreshBackdrop(chapter: string, scene: number): string | undefined {
   const spec = readBackgrounds(chapter, scene)
   if (!spec) return undefined

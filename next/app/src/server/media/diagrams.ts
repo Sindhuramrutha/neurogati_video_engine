@@ -1,6 +1,3 @@
-// Diagrams and charts (plan item 27): a Mermaid description (flowchart, timeline, mindmap, sequence, pie, xychart,
-// quadrant, sankey...) drawn as SVG in the course's colours, by the project's own headless Chrome. The SVG goes in
-// the scene's assets/ for the Director to place and animate; a PNG copy is shown to it to look at.
 import { spawn } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
@@ -28,7 +25,6 @@ function runChrome(args: string[], profile: string) {
 
 const mermaidJs = () => path.join(repo, "next", "node_modules", "mermaid", "dist", "mermaid.min.js")
 
-/** Draws a Mermaid description into the scene's assets/<name>.svg; returns it and a picture to look at. */
 export async function makeDiagram(chapter: string, scene: number, name: string, description: string) {
   const t = readIdentity(chapter).look.tokens
   const vars = {
@@ -62,7 +58,6 @@ mermaid.render("d", ${JSON.stringify(description)}).then(r => { document.getElem
   if (!svg) throw new Error("the diagram did not draw (no SVG came back); check the Mermaid description")
   const file = path.join(sceneAssets(chapter, scene), `${safeName(name)}.svg`)
   fs.writeFileSync(file, svg.replace(/&nbsp;/g, "&#160;"))
-  // a picture of it, to look at
   const view = path.join(work, `${safeName(name)}-view.html`)
   fs.writeFileSync(view, `<!doctype html><html><body style="margin:0;display:grid;place-items:center;height:100vh;background:${vars.background}">${svg}</body></html>`)
   const png = path.join(work, `${safeName(name)}.png`)

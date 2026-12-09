@@ -1,9 +1,7 @@
-// The project's ffmpeg, run with the project folder as its own.
 "use strict";
 const { spawn } = require("node:child_process");
 const { ROOT, FFMPEG } = require("./paths");
 
-/** Run a program to the end: { code, stdout, stderr } (Buffers when `binary`). */
 function run(program, args, { input, timeout = 0, binary = false } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { cwd: ROOT, windowsHide: true });
@@ -18,12 +16,11 @@ function run(program, args, { input, timeout = 0, binary = false } = {}) {
       const stdout = Buffer.concat(out), stderr = Buffer.concat(err);
       resolve({ code, stdout: binary ? stdout : stdout.toString("utf8"), stderr: stderr.toString("utf8") });
     });
-    child.stdin.on("error", () => {});      // a program that stops early says why in its stderr
+    child.stdin.on("error", () => {});
     if (input) child.stdin.end(input); else child.stdin.end();
   });
 }
 
-/** ffmpeg with these arguments; refused with its last lines when it fails. */
 async function runFfmpeg(args, step = "ffmpeg", options = {}) {
   const result = await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...args], options);
   if (result.code !== 0) {
@@ -33,8 +30,6 @@ async function runFfmpeg(args, step = "ffmpeg", options = {}) {
   return result;
 }
 
-/** What a media file holds, read from ffmpeg's own description of it (there is no
- * ffprobe in the package): duration, streams, the video's size. */
 async function probe(file) {
   const { stderr } = await run(FFMPEG, ["-hide_banner", "-i", file], { timeout: 60000 });
   const duration = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);

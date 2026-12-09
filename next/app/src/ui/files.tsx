@@ -1,8 +1,6 @@
-// The Files step: the chapter's files, each shown as it really looks; how a deck is read (folded away); and the text
-// as read. And a new course, and a new chapter of a course, from its files.
 import { useState } from "preact/hooks"
 import { MdEditor } from "./editor.tsx"
-import { Band, DeleteDialog, Empty, fileUrl, Icon, md, Notice, post, Seg, useAction, withPictures, type Chapter, type CourseRow } from "./kit.tsx"
+import { Band, DeleteDialog, Empty, fileUrl, Icon, languageLabel, md, Notice, post, Seg, useAction, useLive, withPictures, type Chapter, type CourseRow, type LanguageRow } from "./kit.tsx"
 import { InputViewer } from "./viewer.tsx"
 
 function ReadingOptions({ c }: { c: Chapter }) {
@@ -45,15 +43,12 @@ function ReadingOptions({ c }: { c: Chapter }) {
   )
 }
 
-/** Whether the owner has edited the text the Director teaches (the text as read is kept apart). */
 const edited = (c: Chapter) => !!c.source.original && !!c.source.content && c.source.original.trim() !== c.source.content.trim()
 
-/** The text: the final one the Director teaches (the owner may edit it), and the original as read from the files. */
 function SourceText({ c }: { c: Chapter }) {
   const [tab, setTab] = useState<"final" | "original">("final")
   const [draft, setDraft] = useState<string>()
   const [unfolded, setUnfolded] = useState(false)
-  // the text as it was when editing began: the save is refused if it changed meanwhile
   const [base, setBase] = useState<string>()
   const { busy, error, run } = useAction()
   const changed = edited(c)
@@ -124,7 +119,6 @@ function SourceText({ c }: { c: Chapter }) {
   )
 }
 
-/** A file as it really looks, folded away until it is opened (24 Nov, the owner). */
 function Viewer({ id, input }: { id: string; input: string }) {
   const [shown, setShown] = useState(false)
   return (
@@ -138,7 +132,6 @@ function Viewer({ id, input }: { id: string; input: string }) {
   )
 }
 
-/** The chapter's name, and deleting it. */
 function ThisChapter({ c, gone }: { c: Chapter; gone: () => void }) {
   const [title, setTitle] = useState(c.names.chapter)
   const { busy, error, run } = useAction()
@@ -183,7 +176,6 @@ function ThisChapter({ c, gone }: { c: Chapter; gone: () => void }) {
   )
 }
 
-/** The owner's mark that the input is final, edited or not (29 Nov). The Director sees it in its status. */
 function FinalMark({ c, busy, run }: { c: Chapter; busy: boolean; run: (label: string, f: () => Promise<unknown>) => unknown }) {
   const f = c.source.final
   const mark = (final: boolean) => run(final ? "Marking the input final…" : "Opening the input again…", () => post("/api/input/final", { id: c.id, final }))
@@ -242,13 +234,13 @@ export function FilesPage({ c, gone }: { c: Chapter; gone: () => void }) {
           ) : (
             <p class="muted">No files.</p>
           )}
-          <label class="btn btn-small" title="Another deck, document, PDF, Markdown or text file for this chapter">
+          <label class="btn btn-small" title="Another file: a deck, document, PDF, Markdown or text, a recording, a video, a picture or a web link">
             <Icon name="plus" size={12} /> Add a file
             <input
               type="file"
               multiple
               hidden
-              accept=".pptx,.docx,.pdf,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp,.svg"
+              accept={inputAccept}
               onChange={(e) => {
                 const input = e.target as HTMLInputElement
                 void add([...(input.files ?? [])])
@@ -275,7 +267,6 @@ export function FilesPage({ c, gone }: { c: Chapter; gone: () => void }) {
           {busy && <span class="busy">{busy}</span>}
         </div>
         {error && <Notice tone="bad">{error}</Notice>}
-        {/* how a deck is read: only where there is a deck (a document has no slides to keep apart or to choose from) */}
         {c.settings && inputs.some((f) => /\.pptx$/i.test(f)) && <ReadingOptions key={JSON.stringify(c.settings)} c={c} />}
       </div>
       {open && (
@@ -291,28 +282,50 @@ export function FilesPage({ c, gone }: { c: Chapter; gone: () => void }) {
   )
 }
 
-/** A new chapter of a course, from its files. */
-export function NewChapter({ course, done }: { course: CourseRow; done: (id: string) => void }) {
+export const inputAccept =
+  ".pptx,.docx,.pdf,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp,.svg,.mp3,.wav,.m4a,.ogg,.flac,.mp4,.mov,.webm,.mkv,.url,.webloc"
+
+export function NewChapter({ course, done, story, language: start, languages }: { course: CourseRow; done: (id: string) => void; story?: boolean; language?: string; languages?: LanguageRow[] }) {
   const [name, setName] = useState("")
+  const [language, setLanguage] = useState(start && course.languages.includes(start) ? start : course.languages[0]!)
   const [files, setFiles] = useState<File[]>([])
   const { busy, error, run } = useAction()
   const create = () =>
     run("Uploading…", async () => {
       const uploads: string[] = []
       for (const f of files) uploads.push((await post<{ upload: string }>(`/api/upload?name=${encodeURIComponent(f.name)}`, f)).upload)
-      const made = await post<{ id: string }>("/api/new", { course: course.id, name, uploads, keep: false })
+      const made = story
+        ? await post<{ id: string }>("/api/course/story", { course: course.id, name, uploads, language })
+        : await post<{ id: string }>("/api/new", { course: course.id, name, uploads, keep: false, language })
       done(made.id)
     })
   return (
     <div class="page narrow step-files">
-      <Band icon="plus" eyebrow={course.title} title="New chapter" line="Give it a name and its files; the app reads them, and the Director takes it from there." />
+      <Band
+        icon="plus"
+        eyebrow={course.title}
+        title={story ? "New story" : "New chapter"}
+        line={
+          story
+            ? "Give it a name, and its files if it has any: a recording of it read aloud, its script, pictures. Its Director asks you the rest."
+            : "Give it a name and its files; the app reads them, and the Director takes it from there."
+        }
+      />
       <div class="card">
         <div class="form">
-          <label>Chapter</label>
-          <input value={name} placeholder="Chapter 2: The brain through the ages" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <label>{story ? "Story" : "Chapter"}</label>
+          <input value={name} placeholder={story ? "The clever crow" : "Chapter 2: The brain through the ages"} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <label>Language</label>
+          <span class="select">
+            <select value={language} onChange={(e) => setLanguage((e.target as HTMLSelectElement).value)} title="The language its voice and words on screen are in: one of the course's (add others on the course's Languages tab)">
+              {course.languages.map((code) => (
+                <option value={code}>{languageLabel(code, languages)}</option>
+              ))}
+            </select>
+          </span>
           <label>Files</label>
           <label class={`drop ${files.length ? "has" : ""}`}>
-            <input type="file" multiple hidden accept=".pptx,.docx,.pdf,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp,.svg" onChange={(e) => setFiles([...((e.target as HTMLInputElement).files ?? [])])} />
+            <input type="file" multiple hidden accept={inputAccept} onChange={(e) => setFiles([...((e.target as HTMLInputElement).files ?? [])])} />
             <Icon name="upload" size={20} />
             {files.length ? (
               <span>
@@ -321,15 +334,15 @@ export function NewChapter({ course, done }: { course: CourseRow; done: (id: str
               </span>
             ) : (
               <span>
-                <b>Choose the chapter's files</b>
-                <small class="muted">PowerPoint (.pptx), Word (.docx), Markdown with its pictures, PDF or text</small>
+                <b>{story ? "Choose the story's files (or none)" : "Choose the chapter's files"}</b>
+                <small class="muted">PowerPoint, Word, PDF, Markdown or text; pictures; recordings (.mp3, .wav, .m4a); videos; links (.url)</small>
               </span>
             )}
           </label>
         </div>
         <div class="actions">
-          <button class="btn btn-ink" disabled={!!busy || !name.trim() || !files.length} onClick={create}>
-            <Icon name="plus" size={14} /> Create the chapter
+          <button class="btn btn-ink" disabled={!!busy || !name.trim() || (!story && !files.length)} onClick={create}>
+            <Icon name="plus" size={14} /> {story ? "Create the story" : "Create the chapter"}
           </button>
           {busy && <span class="busy">{busy} then reading them</span>}
         </div>
@@ -339,9 +352,10 @@ export function NewChapter({ course, done }: { course: CourseRow; done: (id: str
   )
 }
 
-/** A new course: its name; its chapters come next. */
 export function NewCourse({ done }: { done: (id: string) => void }) {
   const [title, setTitle] = useState("")
+  const [main, setMain] = useState("en")
+  const { data: languages } = useLive<LanguageRow[]>("/api/languages", 3_600_000)
   const { busy, error, run } = useAction()
   return (
     <div class="page narrow step-course">
@@ -350,16 +364,28 @@ export function NewCourse({ done }: { done: (id: string) => void }) {
         <div class="form">
           <label>Course</label>
           <input value={title} placeholder="Demystifying the Brain" onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
+          <label>Main language</label>
+          <span class="select">
+            <select value={main} onChange={(e) => setMain((e.target as HTMLSelectElement).value)} title="Other languages can be added on the course's Languages tab">
+              {["World", "India"].map((g) => (
+                <optgroup label={g}>
+                  {(languages ?? [{ code: "en", name: "English", native: "English", group: "World" }]).filter((l) => l.group === g).map((l) => (
+                    <option value={l.code}>{languageLabel(l.code, languages)}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </span>
         </div>
         <div class="actions">
           <button
             class="btn btn-ink"
             disabled={!!busy || !title.trim()}
-            onClick={() => run("Creating…", async () => done((await post<{ course: string }>("/api/course/new", { title })).course))}
+            onClick={() => run("Creating…", async () => done((await post<{ course: string }>("/api/course/new", { title, languages: [main] })).course))}
           >
             <Icon name="plus" size={14} /> Create the course
           </button>
-          <span class="muted small">Then add its chapters, and set its voice, style and music.</span>
+          <span class="muted small">Then add its chapters, other languages if it has them, and its voice, style and music.</span>
         </div>
         {error && <Notice tone="bad">{error}</Notice>}
       </div>
