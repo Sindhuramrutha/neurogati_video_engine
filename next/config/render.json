@@ -1,0 +1,8 @@
+{
+  "night": {
+    "on": true,
+    "from": 23,
+    "to": 7,
+    "idleMinutes": 10
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "think": "opus",
+  "build": "opus",
+  "thinkEffort": "high",
+  "buildEffort": "medium",
+  "newConversation": false,
+  "scenesPerConversation": 4
+}

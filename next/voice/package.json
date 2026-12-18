@@ -1,0 +1,10 @@
+{
+  "name": "voice",
+  "private": true,
+  "type": "commonjs",
+  "description": "The local voices (Kokoro, Chatterbox, Indic Parler), their word times and the aligner, run in the app's own window (next/tools/speak.cjs).",
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "phonemizer": "1.2.1"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "provider": "kokoro",
+  "voice": "af_heart",
+  "parallel": 1
+}
