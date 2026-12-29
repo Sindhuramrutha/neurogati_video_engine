@@ -11,6 +11,7 @@ import { track } from "./processes.ts"
 import { retime, spokenNow } from "./retime.ts"
 import { engineOf, voiceModel } from "./voices.ts"
 import { replaceFile, saveText } from "./safe.ts"
+import { levelsOf, restPlace } from "./rests.ts"
 import { recordedScene, recordedVoiceKey, recordingOf } from "./recording.ts"
 
 export function languageOf(choice: VoiceChoice) {
@@ -91,13 +92,17 @@ export function putRests(script: Narration, timed: Timed, audio: string, wordsFi
   const at = timedWords(script, timed.words)
   const merged = new Map<number, number>()
   for (const r of script.rests) merged.set(r.word, (merged.get(r.word) ?? 0) + r.seconds)
+  const level = levelsOf(audio)
   const cuts = [...merged].map(([word, seconds]) => ({ word, seconds }))
     .filter((r) => r.word > 0 && r.word < at.length && at[r.word]! > 0)
-    .map((r) => {
+    .flatMap((r) => {
       const next = timed.words[at[r.word]!]!
       const before = timed.words[at[r.word]! - 1]!
       const end = before.start_ms + (before.duration_ms ?? 0)
-      return { word: at[r.word]!, ms: Math.round(r.seconds * 1000 - (next.start_ms - end)), at: Math.min(next.start_ms - 20, Math.max((end + next.start_ms) / 2, next.start_ms - 200)) / 1000 }
+      // found in the sound: by the words' times alone the cut fell inside the next word
+      const place = restPlace(level, before, next)
+      if (place === undefined) return []
+      return [{ word: at[r.word]!, ms: Math.round(r.seconds * 1000 - (next.start_ms - end)), at: place }]
     })
     .filter((c) => c.ms > 150)
     .sort((a, b) => a.word - b.word)
