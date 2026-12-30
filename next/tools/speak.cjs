@@ -23,6 +23,9 @@ app.setPath("userData", path.join(process.env.TEMP || require("os").tmpdir(), `s
 
 const ffmpeg = (args) => execFileSync(path.join(__dirname, "..", "..", ".rt", "bin", process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"), ["-y", "-loglevel", "error", ...args], { windowsHide: true });
 
+const ffmpegFile = path.join(__dirname, "..", "..", ".rt", "bin", process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg");
+const { levelsOf, quietPlace } = require(path.join(voice, "quiet"));
+
 const PAUSES = { sentence: 400, turn: 700, paragraph: 900 };
 
 function refusal(who, status, body) {
@@ -101,6 +104,7 @@ const TURNS = new Set("but however now later then next so yet still instead mean
 
 function breathe(file, words, pace, durationMs, paragraphEnds = new Set()) {
   const cuts = [];
+  const level = levelsOf(file, ffmpegFile);
   for (let i = 0; i + 1 < words.length; i++) {
     const held = paragraphEnds.has(i);
     if (!held && !/[.!?]["'”’)\]]*$/.test(words[i].text)) continue;
@@ -109,7 +113,11 @@ function breathe(file, words, pace, durationMs, paragraphEnds = new Set()) {
     const gap = Math.max(0, next - end);
     const first = String(words[i + 1].text).toLowerCase().replace(/[^a-z]/g, "");
     const extra = Math.max(0, (held ? pace.paragraph : TURNS.has(first) ? pace.turn : pace.sentence) - gap);
-    if (extra > 20) cuts.push({ at: end + gap / 2, extra, after: i });
+    if (extra <= 20) continue;
+    // found in the sound: by the words' times alone the cut fell inside the next word
+    const at = quietPlace(level, words[i], words[i + 1]);
+    if (at === undefined) console.error(`[voice] no quiet before "${words[i + 1].text}": no pause is put there`);
+    else if (at > (cuts.length ? cuts[cuts.length - 1].at : 0) + 10) cuts.push({ at, extra, after: i });
   }
   if (!cuts.length) return { duration_ms: durationMs, words };
   const bounds = [0, ...cuts.map((c) => c.at), durationMs];
@@ -222,7 +230,7 @@ app.whenReady().then(async () => {
       return speech.synthesiseNarration(text, file, job.engine, localVoice, () => {});
     }
     const lastWord = run.words[mine - 1];
-    const cut = Math.max(lastWord.start_ms + 100, after.start_ms - 30);
+    const cut = quietPlace(levelsOf(`${file}.run.mp3`, ffmpegFile), lastWord, after) ?? Math.max(lastWord.start_ms + 100, after.start_ms - 30);
     ffmpeg(["-i", `${file}.run.mp3`, "-t", (cut / 1000).toFixed(3), "-c:a", "libmp3lame", "-q:a", "2", file]);
     fs.rmSync(`${file}.run.mp3`, { force: true });
     const words = run.words.slice(0, mine);
